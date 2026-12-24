@@ -280,8 +280,20 @@ export default function Dashboard() {
       {value}
     </button>
   );
+  const hasActiveFilters = Boolean(
+    search || Object.values(filters).some(Boolean),
+  );
+  const emptyMessage = loading
+    ? "Loading settlements…"
+    : hasActiveFilters
+      ? "No settlements match the current filters."
+      : "No job entries yet. Create one to get started.";
+  const requestDelete = (sheetId: string) => {
+    setDeleteId(sheetId);
+    setConfirmOpen(true);
+  };
   return (
-    <section className="flex flex-col items-center gap-6">
+    <section className="flex w-full flex-col items-center gap-6">
       <h1 className="text-center text-3xl font-bold">TruckTrack Dashboard</h1>
       <div className="flex flex-wrap justify-center gap-x-5 gap-y-3">
         <Button
@@ -300,6 +312,13 @@ export default function Dashboard() {
           isDisabled={!userId}
         >
           Import Pay Sheet
+        </Button>
+        <Button
+          variant="flat"
+          onPress={() => router.push("/protected/dashboard/pay-sheet")}
+          className="w-[150px]"
+        >
+          Weekly Pay Sheet
         </Button>
         <ExportCSVButton data={data} filename="settlements.csv" />
       </div>
@@ -327,7 +346,7 @@ export default function Dashboard() {
           >
             {showFilters ? "Hide column filters" : "Show column filters"}
           </Button>
-          {(search || Object.values(filters).some(Boolean)) && (
+          {hasActiveFilters && (
             <Button variant="light" onPress={clearFilters}>
               Clear filters
             </Button>
@@ -353,7 +372,92 @@ export default function Dashboard() {
           {error}
         </p>
       )}
-      <div className="w-full rounded-lg shadow">
+      <div className="flex w-full flex-col gap-3 lg:hidden">
+        <div className="flex items-center gap-2">
+          <label htmlFor="settlement-sort" className="shrink-0 text-sm">
+            Sort by
+          </label>
+          <select
+            id="settlement-sort"
+            className="h-10 min-w-0 flex-1 rounded-lg bg-default-100 px-3 text-base"
+            value={sortBy}
+            onChange={(event) => {
+              setSortBy(event.target.value as SortKey);
+              setPage(1);
+            }}
+          >
+            {(Object.keys(labels) as SortKey[]).map((key) => (
+              <option key={key} value={key}>
+                {labels[key]}
+              </option>
+            ))}
+          </select>
+          <Button
+            isIconOnly
+            variant="flat"
+            aria-label={
+              sortOrder === "asc"
+                ? "Sorted ascending. Switch to descending"
+                : "Sorted descending. Switch to ascending"
+            }
+            onPress={() => {
+              setSortOrder(sortOrder === "asc" ? "desc" : "asc");
+              setPage(1);
+            }}
+          >
+            {sortOrder === "asc" ? (
+              <ArrowUp aria-hidden="true" size={18} />
+            ) : (
+              <ArrowDown aria-hidden="true" size={18} />
+            )}
+          </Button>
+        </div>
+        {visibleData.length === 0 ? (
+          <p className="py-10 text-center text-default-500">{emptyMessage}</p>
+        ) : (
+          <ul aria-label="Settlements" className="flex flex-col gap-3">
+            {visibleData.map((row) => {
+              const values = getDisplayValues(row);
+              return (
+                <li
+                  key={row.sheet_id}
+                  className="flex items-start gap-1 rounded-xl border border-default-200 shadow-sm"
+                >
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 rounded-xl p-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    onClick={() => setSelectedRow(row)}
+                  >
+                    <span className="flex flex-wrap justify-between gap-x-3 font-semibold">
+                      <span>{values.date}</span>
+                      <span>{values.pay}</span>
+                    </span>
+                    <span className="mt-1 block break-words">
+                      {values.from} to {values.to}
+                    </span>
+                    <span className="mt-1 block break-words text-sm text-default-500">
+                      Truck {values.truck_num} · Trailer {values.trailer_num} ·
+                      Pro {values.pro_no}
+                    </span>
+                  </button>
+                  <Button
+                    isIconOnly
+                    aria-label={`Delete settlement from ${values.date}, ${values.from} to ${values.to}`}
+                    className="mr-1 mt-2"
+                    color="danger"
+                    variant="light"
+                    isDisabled={deleting}
+                    onPress={() => requestDelete(row.sheet_id)}
+                  >
+                    <Trash2 aria-hidden="true" size={18} />
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      <div className="hidden w-full rounded-lg shadow lg:block">
         <Table
           aria-label="settlements table"
           isStriped
@@ -373,7 +477,7 @@ export default function Dashboard() {
           }}
         >
           <TableHeader>
-            <TableColumn className="w-[9%]">
+            <TableColumn className="w-[13%]">
               <SortHeader column="date" label={labels.date} />
             </TableColumn>
             <TableColumn className="w-[8%]">
@@ -382,10 +486,10 @@ export default function Dashboard() {
             <TableColumn className="w-[8%]">
               <SortHeader column="dollie_num" label={labels.dollie_num} />
             </TableColumn>
-            <TableColumn className="w-[14%]">
+            <TableColumn className="w-[12%]">
               <SortHeader column="to" label={labels.to} />
             </TableColumn>
-            <TableColumn className="w-[14%]">
+            <TableColumn className="w-[12%]">
               <SortHeader column="from" label={labels.from} />
             </TableColumn>
             <TableColumn className="w-[9%]">
@@ -402,16 +506,7 @@ export default function Dashboard() {
             </TableColumn>
             <TableColumn className="w-[7%]">Actions</TableColumn>
           </TableHeader>
-          <TableBody
-            emptyContent={
-              loading
-                ? "Loading settlements…"
-                : sortedData.length === 0 &&
-                    (search || Object.values(filters).some(Boolean))
-                  ? "No settlements match the current filters."
-                  : "No job entries yet. Create one to get started."
-            }
-          >
+          <TableBody emptyContent={emptyMessage}>
             {visibleData.map((row) => (
               <TableRow key={row.sheet_id}>
                 <TableCell>
@@ -472,10 +567,7 @@ export default function Dashboard() {
                     variant="light"
                     isDisabled={deleting}
                     onClick={(event) => event.stopPropagation()}
-                    onPress={() => {
-                      setDeleteId(row.sheet_id);
-                      setConfirmOpen(true);
-                    }}
+                    onPress={() => requestDelete(row.sheet_id)}
                   >
                     <Trash2 aria-hidden="true" size={18} />
                   </Button>
@@ -485,7 +577,7 @@ export default function Dashboard() {
           </TableBody>
         </Table>
       </div>
-      <div className="flex flex-col items-center gap-3">
+      <div className="flex max-w-full flex-col items-center gap-3">
         {pageCount ? (
           <>
             <span className="text-sm">
