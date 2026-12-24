@@ -309,6 +309,13 @@ export default function Dashboard() {
         >
           Create Job Entry
         </Button>
+        <Button
+          variant="flat"
+          onPress={() => router.push("/protected/dashboard/pay-sheet")}
+          className="w-[150px]"
+        >
+          Weekly Pay Sheet
+        </Button>
         <ExportCSVButton data={data} filename="settlements.csv" />
       </div>
       <div className="flex w-full flex-col gap-3">
