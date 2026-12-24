@@ -2,8 +2,10 @@ import { redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { LinkButton } from "@/components/ui/link-button";
 import PaySheetTable from "@/components/pay-sheet-table";
+import PaySheetPayment from "@/components/pay-sheet-payment";
 import {
   addDays,
+  calculatePaid,
   formatShortDate,
   getWeekNumber,
   getWeekStart,
@@ -54,6 +56,27 @@ export default async function PaySheetPage({
     .order("sheet_id", { ascending: true });
   failed ||= Boolean(error);
 
+  const [bonusResult, paymentResult] = await Promise.all([
+    supabase
+      .from("weekly_bonuses")
+      .select("*")
+      .eq("user_id", user.id)
+      .eq("week_start", weekStart)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("weekly_payments")
+      .select("*")
+      .eq("user_id", user.id)
+      .eq("week_start", weekStart)
+      .maybeSingle(),
+  ]);
+  // The sheet still works without these, so they fail separately.
+  const paymentFailed = Boolean(bonusResult.error || paymentResult.error);
+  const bonuses = bonusResult.data ?? [];
+  const payment = paymentResult.data;
+  const calculated = calculatePaid(rows ?? [], bonuses);
+  const hasPay = Boolean(rows?.length || bonuses.length);
+
   return (
     <section className="flex w-full flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -98,13 +121,34 @@ export default async function PaySheetPage({
         <p role="alert" className="text-sm text-danger">
           Could not load settlements.
         </p>
-      ) : rows?.length ? (
-        <PaySheetTable weekStart={weekStart} rows={rows} />
+      ) : hasPay || payment ? (
+        <PaySheetTable
+          weekStart={weekStart}
+          rows={rows ?? []}
+          bonuses={paymentFailed ? [] : bonuses}
+          payment={payment}
+          calculated={paymentFailed ? undefined : calculated}
+        />
       ) : (
         <p className="py-10 text-center text-default-500">
           No job entries for this week.
         </p>
       )}
+      {!failed &&
+        (paymentFailed ? (
+          <p role="alert" className="text-sm text-danger">
+            Could not load bonuses and the paid amount.
+          </p>
+        ) : (
+          <PaySheetPayment
+            key={weekStart}
+            weekStart={weekStart}
+            calculated={calculated}
+            hasPay={hasPay}
+            bonuses={bonuses}
+            payment={payment}
+          />
+        ))}
     </section>
   );
 }

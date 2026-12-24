@@ -47,6 +47,50 @@ export type Database = {
         Update: Partial<Database["public"]["Tables"]["settlements"]["Insert"]>;
         Relationships: [];
       };
+      weekly_bonuses: {
+        Row: {
+          id: string;
+          user_id: string;
+          week_start: string;
+          name: string;
+          amount: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          week_start: string;
+          name: string;
+          amount: number;
+          created_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["weekly_bonuses"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      weekly_payments: {
+        Row: {
+          user_id: string;
+          week_start: string;
+          paid_date: string;
+          amount: number;
+          calculated_amount: number;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          week_start: string;
+          paid_date: string;
+          amount: number;
+          calculated_amount: number;
+          created_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["weekly_payments"]["Insert"]
+        >;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;
@@ -57,5 +101,8 @@ export type Database = {
 
 export type UserProfile = Database["public"]["Tables"]["users"]["Row"];
 export type Settlement = Database["public"]["Tables"]["settlements"]["Row"];
+export type WeeklyBonus = Database["public"]["Tables"]["weekly_bonuses"]["Row"];
+export type WeeklyPayment =
+  Database["public"]["Tables"]["weekly_payments"]["Row"];
 export type SettlementInsert =
   Database["public"]["Tables"]["settlements"]["Insert"];

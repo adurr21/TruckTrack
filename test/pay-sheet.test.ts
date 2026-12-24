@@ -4,11 +4,15 @@ import { describe, expect, it } from "vitest";
 import PaySheetTable from "@/components/pay-sheet-table";
 import {
   addDays,
+  calculatePaid,
+  getDefaultPaidDate,
   getShiftLabel,
   getWeekNumber,
   getWeekStart,
   groupByDay,
   isValidDate,
+  needsConfirmation,
+  parseAmount,
   sumPay,
 } from "@/lib/pay-sheet";
 import type { Settlement } from "@/types/database";
@@ -86,5 +90,64 @@ describe("pay sheet totals", () => {
     expect(html).not.toContain("$0.00");
     expect(html).toContain("Week 49 Totals");
     expect(html).toContain("$847.00");
+  });
+});
+
+describe("paid amount", () => {
+  const rows = [row("a", "2026-12-01", 1993)];
+  const bonus = {
+    id: "b",
+    user_id: "u",
+    week_start: "2026-11-30",
+    name: "Holiday bonus",
+    amount: 625,
+    created_at: "",
+  };
+  const payment = {
+    user_id: "u",
+    week_start: "2026-11-30",
+    paid_date: "2026-12-11",
+    amount: 2600,
+    calculated_amount: 2618,
+    created_at: "",
+  };
+  const render = (saved: typeof payment | null, calculated = 2618) =>
+    renderToStaticMarkup(
+      createElement(PaySheetTable, {
+        weekStart: "2026-11-30",
+        rows,
+        bonuses: [bonus],
+        payment: saved,
+        calculated,
+      }),
+    );
+
+  it("adds bonuses to the week total", () => {
+    expect(calculatePaid(rows, [bonus])).toBe(2618);
+    expect(calculatePaid([], [])).toBe(0);
+    expect(getDefaultPaidDate("2026-11-30")).toBe("2026-12-11");
+  });
+
+  it("asks again only when the week changes after confirming", () => {
+    expect(needsConfirmation(null, 2618)).toBe(true);
+    expect(needsConfirmation(payment, 2618)).toBe(false);
+    expect(needsConfirmation(payment, 2700)).toBe(true);
+  });
+
+  it("highlights the calculated amount until it is confirmed", () => {
+    expect(render(null)).toContain("bg-orange-200");
+    expect(render(null)).toContain("$2,618.00");
+    expect(render(null)).toContain("Holiday bonus");
+    expect(render(payment)).not.toContain("bg-orange-200");
+    expect(render(payment)).toContain("Paid 12/11/26");
+    expect(render(payment)).toContain("$2,600.00");
+    expect(render(payment, 2700)).toContain("bg-orange-200");
+  });
+
+  it("accepts only plain dollar amounts", () => {
+    expect(parseAmount("2618")).toBe(2618);
+    expect(parseAmount("0.50")).toBe(0.5);
+    for (const value of ["", "-5", "1.234", "NaN", "1e5", null])
+      expect(parseAmount(value)).toBeNull();
   });
 });
