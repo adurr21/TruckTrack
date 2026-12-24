@@ -7,7 +7,14 @@ const compat = new FlatCompat({
 });
 const config = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
-  { ignores: [".next/**", "node_modules/**", "components/tutorial/**"] },
+  {
+    ignores: [
+      ".next/**",
+      "public/ocr/**",
+      "node_modules/**",
+      "components/tutorial/**",
+    ],
+  },
   {
     rules: {
       "react/no-unescaped-entities": "off",

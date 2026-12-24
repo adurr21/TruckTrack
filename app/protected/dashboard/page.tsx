@@ -43,6 +43,8 @@ const USD_FORMATTER = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
+const formatPay = (pay: number | null) =>
+  pay == null ? "" : USD_FORMATTER.format(pay);
 const formatDate = (date: string) =>
   new Intl.DateTimeFormat("en-US", { timeZone: "UTC" }).format(
     new Date(`${date}T00:00:00Z`),
@@ -128,7 +130,7 @@ export default function Dashboard() {
         pro_no: row.pro_no,
         trailer_num: row.trailer_num,
         paysheet_num: row.paysheet_num,
-        pay: String(row.pay),
+        pay: row.pay == null ? "" : String(row.pay),
       } satisfies Record<FilterKey, string>;
       const matchesSearch =
         !normalizedSearch ||
@@ -153,10 +155,14 @@ export default function Dashboard() {
       const comparison =
         typeof aValue === "number" && typeof bValue === "number"
           ? aValue - bValue
-          : String(aValue).localeCompare(String(bValue), undefined, {
-              numeric: true,
-              sensitivity: "base",
-            });
+          : String(aValue ?? "").localeCompare(
+              String(bValue ?? ""),
+              undefined,
+              {
+                numeric: true,
+                sensitivity: "base",
+              },
+            );
       return sortOrder === "asc" ? comparison : -comparison;
     });
   }, [filteredData, sortBy, sortOrder]);
@@ -253,7 +259,7 @@ export default function Dashboard() {
     pro_no: row.pro_no,
     trailer_num: row.trailer_num,
     paysheet_num: row.paysheet_num,
-    pay: USD_FORMATTER.format(row.pay),
+    pay: formatPay(row.pay),
   });
   const hasTruncatedValue = (row: Settlement) => {
     const values = getDisplayValues(row);
@@ -277,7 +283,7 @@ export default function Dashboard() {
   return (
     <section className="flex flex-col items-center gap-6">
       <h1 className="text-center text-3xl font-bold">TruckTrack Dashboard</h1>
-      <div className="flex gap-5">
+      <div className="flex flex-wrap justify-center gap-x-5 gap-y-3">
         <Button
           color="primary"
           onPress={() => router.push("/protected/dashboard/new")}
@@ -285,6 +291,15 @@ export default function Dashboard() {
           isDisabled={!userId}
         >
           Create Job Entry
+        </Button>
+        <Button
+          color="primary"
+          variant="flat"
+          onPress={() => router.push("/protected/dashboard/import")}
+          className="w-[150px]"
+          isDisabled={!userId}
+        >
+          Import Pay Sheet
         </Button>
         <ExportCSVButton data={data} filename="settlements.csv" />
       </div>
@@ -533,7 +548,7 @@ export default function Dashboard() {
                 <div>
                   <dt className="text-sm text-default-500">Gross Pay</dt>
                   <dd className="break-words font-medium">
-                    {USD_FORMATTER.format(selectedRow.pay)}
+                    {formatPay(selectedRow.pay) || "Blank"}
                   </dd>
                 </div>
                 {(
@@ -564,6 +579,16 @@ export default function Dashboard() {
           <ModalFooter>
             <Button variant="light" onPress={() => setSelectedRow(null)}>
               Close
+            </Button>
+            <Button
+              color="primary"
+              onPress={() =>
+                router.push(
+                  `/protected/dashboard/${selectedRow?.sheet_id}/edit`,
+                )
+              }
+            >
+              Edit
             </Button>
           </ModalFooter>
         </ModalContent>

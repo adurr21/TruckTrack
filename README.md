@@ -19,6 +19,14 @@ Apply migrations with the Supabase CLI or dashboard. Both public tables must rem
 
 Because new Supabase projects may not expose tables to the Data API automatically, the migration includes explicit grants for `authenticated` and `service_role`. Configure the production site URL and exact `/auth/callback` redirect URL in Supabase Auth. Add only the preview URL patterns your deployment needs; never use an arbitrary request origin.
 
+## Importing pay sheets
+
+**Import Pay Sheet** on the dashboard reads a scanned pay sheet PDF in the browser with pdf.js and Tesseract. It fills in the printed values: pay sheet number, payroll date, to, from and trailer number. The handwritten pro number is typed in next to a picture of the table, and the truck number starts from the last entry. A trailer with a total weight of 0 gets the pro number `Empty`. Back-to-back pages for the same trip share the first page's pay sheet number.
+
+Handwriting can optionally be read by a vision model you host yourself with [Ollama](https://ollama.com). Run `ollama pull qwen3-vl:8b-instruct` (or `qwen3-vl:4b-instruct` on a smaller machine) and set `OLLAMA_URL`, for example `http://localhost:11434`, or `http://host.docker.internal:11434` when TruckTrack runs in Docker Desktop on the same machine. The signed-in user's browser sends the handwritten part of the page to TruckTrack, which passes it to Ollama. Set `OLLAMA_MODEL` to use another vision model. Without `OLLAMA_URL`, the scan never leaves the browser. Do not expose Ollama to the internet, because it has no login.
+
+`npm run dev` and `npm run build` copy the reader's files from `node_modules` to `public/ocr`, which is not committed. Never commit a real pay sheet as a test file, because it carries a name and signature.
+
 ## Database types and tests
 
 With a linked local Supabase project, regenerate types with `npm run types:generate`. Review the generated file before committing it. SQL policy checks live in `supabase/tests/rls.sql`; the application unit tests cover redirect validation, CSV escaping, and input contracts.
