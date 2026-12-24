@@ -60,16 +60,20 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
 ### 3. Run with Docker Compose
 
 ```bash
-docker-compose up
+docker compose --env-file .env.local up --build
 ```
+
+Keep `--env-file .env.local`. Without it, Compose replaces the Supabase values with blanks unless they are also set in `.env` or your shell.
 
 Access the application at `http://localhost:3000`
 
 To run in detached mode:
 
 ```bash
-docker-compose up -d
+docker compose --env-file .env.local up -d --build
 ```
+
+Pay sheet import, including handwriting, needs no extra container or graphics card. It runs in the browser of whoever imports the sheet.
 
 To stop:
 
@@ -154,8 +158,6 @@ Create a `.env.local` file **only on your docker server** (never in git):
 Create `docker-compose.prod.yml`:
 
 ```yaml
-version: "3.8"
-
 services:
   trucktrack:
     image: ghcr.io/your-username/your-repo:latest
@@ -169,12 +171,6 @@ services:
     env_file:
       - .env.local # ⚠️ This file stays on your server, NEVER in git
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "node", "-e"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
     mem_limit: 512m
     cpus: 1.0
 ```
@@ -189,7 +185,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
 Then run:
 
 ```bash
-docker-compose -f docker-compose.prod.yml up -d
+docker compose --env-file .env.local -f docker-compose.prod.yml up -d
 ```
 
 ### 5. Docker Compose for Production
@@ -197,8 +193,6 @@ docker-compose -f docker-compose.prod.yml up -d
 Create a `docker-compose.prod.yml` on your docker server:
 
 ```yaml
-version: "3.8"
-
 services:
   trucktrack:
     image: ghcr.io/your-username/your-repo:latest
@@ -212,12 +206,6 @@ services:
     env_file:
       - .env.local
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "node", "-e"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
     mem_limit: 512m
     cpus: 1.0
 ```
@@ -225,7 +213,7 @@ services:
 Then run:
 
 ```bash
-docker-compose -f docker-compose.prod.yml up -d
+docker compose --env-file .env.local -f docker-compose.prod.yml up -d
 ```
 
 ## Image Size and Performance

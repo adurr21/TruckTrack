@@ -81,7 +81,7 @@ export function parsePaySheetText(text: string): ScannedPage | null {
     trailer_num: parseTrailer(text),
     isEmptyTrailer: /TOTAL\s*WEIGHT[^A-Z0-9]*0(?![\d,.])/i.test(text),
     manifestPrinted: value(
-      /MANIFEST\s*PRINTED\W*(\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2}:\d{2})/i,
+      /MANIFEST\s*PRINTED\W*(\d{1,2}\/\d{1,2}\/\d{4}\s*\d{1,2}:\d{2}:\d{2})/i,
     ),
   };
   const isPaySheet = Boolean(page.paysheet_num || page.trailer_num);
