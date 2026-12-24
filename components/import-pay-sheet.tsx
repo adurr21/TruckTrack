@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, Input } from "@heroui/react";
+import { Button, Input, Progress } from "@heroui/react";
 import { Upload } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import {
@@ -31,6 +31,7 @@ import {
 } from "@/lib/settlement-form";
 
 type Step = "choose" | "review" | "confirm";
+type ReadingProgress = { message: string; percent: number };
 type TripField = Exclude<keyof TripDraft, "pageIndexes" | "trailers">;
 
 const TRIP_FIELDS: Array<[TripField, string]> = [
@@ -54,7 +55,7 @@ const hasFiles = (transfer: DataTransfer | null) =>
 export default function ImportPaySheet() {
   const router = useRouter();
   const [step, setStep] = useState<Step>("choose");
-  const [progress, setProgress] = useState<string | null>(null);
+  const [progress, setProgress] = useState<ReadingProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [failures, setFailures] = useState<PdfFailure[]>([]);
   const [pages, setPages] = useState<PaySheetPage[]>([]);
@@ -108,9 +109,10 @@ export default function ImportPaySheet() {
     reading.current = controller;
     setError(null);
     setFailures([]);
-    setProgress(
-      `Opening the ${files.length === 1 ? "PDF" : "PDFs"}. The first import takes longer…`,
-    );
+    setProgress({
+      message: `Opening the ${files.length === 1 ? "PDF" : "PDFs"}. The first import takes longer…`,
+      percent: 0,
+    });
     try {
       const userId = await getUserId();
       if (!userId) return;
@@ -118,11 +120,15 @@ export default function ImportPaySheet() {
         files,
         controller.signal,
         (file, page, total) =>
-          setProgress(
-            files.length === 1
-              ? `Reading page ${page} of ${total}…`
-              : `Reading PDF ${file} of ${files.length}, page ${page} of ${total}…`,
-          ),
+          setProgress({
+            message:
+              files.length === 1
+                ? `Reading page ${page} of ${total}…`
+                : `Reading PDF ${file} of ${files.length}, page ${page} of ${total}…`,
+            // A PDF's page count is unknown until it opens, so each PDF gets an
+            // equal share of the bar.
+            percent: ((file - 1 + (page - 1) / total) / files.length) * 100,
+          }),
       );
       if (controller.signal.aborted) return releasePages(read.pages);
       pagesRef.current = read.pages;
@@ -336,8 +342,16 @@ export default function ImportPaySheet() {
             </p>
           )}
           <p role="status" className="text-sm">
-            {progress}
+            {progress?.message}
           </p>
+          {progress && (
+            <Progress
+              aria-label="Import progress"
+              isIndeterminate={progress.percent === 0}
+              showValueLabel={progress.percent > 0}
+              value={progress.percent}
+            />
+          )}
         </div>
       )}
 
