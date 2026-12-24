@@ -21,7 +21,7 @@ Because new Supabase projects may not expose tables to the Data API automaticall
 
 ## Importing pay sheets
 
-**Import Pay Sheet** on the dashboard reads a scanned pay sheet PDF in the browser, print and handwriting, with pdf.js and two small [PP-OCRv6 models](models/README.md) on ONNX Runtime. It needs no graphics card or extra server, and the scan is never uploaded. The first import downloads about 45 MB of reader files.
+**Import Pay Sheet** on the dashboard reads one or more scanned pay sheet PDFs in the browser, print and handwriting, with pdf.js and two small [PP-OCRv6 models](models/README.md) on ONNX Runtime. It needs no graphics card or extra server, and the scan is never uploaded. The first import downloads about 45 MB of reader files.
 
 It fills in the pay sheet number, payroll date, to, from, truck, trailer, pro and dolly numbers. The user checks them against the scan, then confirms. The printed trailer number is used where there is one, and the % and AMOUNT columns match each table row to its trailer. A trailer with a total weight of 0 gets the pro number `Empty`. If the truck number can't be read, it starts from the last entry. Back-to-back pages for the same trip share the first page's pay sheet number.
 

@@ -10,10 +10,12 @@ import type {
   RecognitionResponse,
 } from "@/utils/text-recognition.worker";
 
-export const MAX_PAGES = 20;
+const MAX_PAGES = 20;
 const OCR_PAGE_WIDTH = 1800;
 
 export type PaySheetPage = {
+  fileName: string;
+  pageNumber: number;
   scan: ScannedPage | null;
   handwriting: Handwriting;
   /** Object URL of the whole page. */
@@ -22,7 +24,7 @@ export type PaySheetPage = {
   handwritingUrl: string;
 };
 
-export class PaySheetPdfError extends Error {}
+class PaySheetPdfError extends Error {}
 
 function toObjectUrl(canvas: HTMLCanvasElement) {
   return new Promise<string>((resolve, reject) =>
@@ -74,10 +76,18 @@ export function releasePages(pages: PaySheetPage[]) {
   }
 }
 
-/** Reads a scanned pay sheet in the browser. The file never leaves the device. */
-export async function readPaySheetPdf(
+const createReader = () =>
+  new Worker(new URL("./text-recognition.worker.ts", import.meta.url), {
+    type: "module",
+  });
+
+type PageProgress = (page: number, total: number) => void;
+
+async function readPdf(
   file: File,
-  onProgress: (page: number, total: number) => void,
+  worker: Worker,
+  signal: AbortSignal,
+  onProgress: PageProgress,
 ): Promise<PaySheetPage[]> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const assets = `${window.location.origin}/ocr`;
@@ -88,7 +98,6 @@ export async function readPaySheetPdf(
     wasmUrl: `${assets}/wasm/`,
   });
   const pages: PaySheetPage[] = [];
-  let worker: Worker | undefined;
   try {
     const pdf = await loadingTask.promise.catch(() => {
       throw new PaySheetPdfError(
@@ -99,12 +108,8 @@ export async function readPaySheetPdf(
       throw new PaySheetPdfError(
         `That PDF has ${pdf.numPages} pages. Import up to ${MAX_PAGES} at a time.`,
       );
-    onProgress(1, pdf.numPages);
-    worker = new Worker(
-      new URL("./text-recognition.worker.ts", import.meta.url),
-      { type: "module" },
-    );
     for (let number = 1; number <= pdf.numPages; number++) {
+      signal.throwIfAborted();
       onProgress(number, pdf.numPages);
       const pdfPage = await pdf.getPage(number);
       const scale = OCR_PAGE_WIDTH / pdfPage.getViewport({ scale: 1 }).width;
@@ -121,6 +126,8 @@ export async function readPaySheetPdf(
       );
       const imageUrl = await toObjectUrl(canvas);
       pages.push({
+        fileName: file.name,
+        pageNumber: number,
         scan: parsePaySheetText(linesToText(lines)),
         handwriting: readHandwriting(lines),
         imageUrl,
@@ -129,12 +136,63 @@ export async function readPaySheetPdf(
       // Phones limit total canvas memory, so give it back before the next page.
       canvas.width = canvas.height = 0;
     }
+    if (!pages.some((page) => page.scan))
+      throw new PaySheetPdfError(
+        "No pay sheet was found. Check that the scan is upright and in focus.",
+      );
     return pages;
   } catch (error) {
     releasePages(pages);
     throw error;
   } finally {
-    worker?.terminate();
     await loadingTask.destroy();
+  }
+}
+
+export type PdfFailure = { fileName: string; message: string };
+
+/**
+ * Reads scanned pay sheets in the browser. The files never leave the device.
+ * A PDF that can't be read is reported, and does not stop the others.
+ */
+export async function readPaySheetPdfs(
+  files: File[],
+  signal: AbortSignal,
+  onProgress: (file: number, page: number, pages: number) => void,
+): Promise<{ pages: PaySheetPage[]; failures: PdfFailure[] }> {
+  const pages: PaySheetPage[] = [];
+  const failures: PdfFailure[] = [];
+  // Loading the models is slow, so every file shares one reader.
+  let worker = createReader();
+  try {
+    for (const [index, file] of files.entries()) {
+      try {
+        pages.push(
+          ...(await readPdf(file, worker, signal, (page, total) =>
+            onProgress(index + 1, page, total),
+          )),
+        );
+      } catch (error) {
+        signal.throwIfAborted();
+        const expected = error instanceof PaySheetPdfError;
+        failures.push({
+          fileName: file.name,
+          message: expected
+            ? error.message
+            : "It could not be read. Check your connection and try again.",
+        });
+        if (!expected) {
+          console.error("Reading a pay sheet failed", error);
+          worker.terminate();
+          worker = createReader();
+        }
+      }
+    }
+    return { pages, failures };
+  } catch (error) {
+    releasePages(pages);
+    throw error;
+  } finally {
+    worker.terminate();
   }
 }

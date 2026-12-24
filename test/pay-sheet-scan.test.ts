@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   buildTripDrafts,
+  findRepeats,
   parsePaySheetText,
+  sortTrips,
   tripToSettlements,
 } from "@/lib/pay-sheet-scan";
 
@@ -81,6 +83,11 @@ describe("pay sheet scan", () => {
     ]);
   });
 
+  it("keeps a second copy of a sheet apart", () => {
+    const page = parsePaySheetText(pageText());
+    expect(buildTripDrafts([page, page], "")).toHaveLength(2);
+  });
+
   it("keeps different trips apart", () => {
     const pages = [
       parsePaySheetText(pageText()),
@@ -96,5 +103,36 @@ describe("pay sheet scan", () => {
     expect(buildTripDrafts(pages, "").map((trip) => trip.paysheet_num)).toEqual(
       ["7000001", "7000003", "7000004"],
     );
+  });
+
+  it("puts trips in date and pay sheet order, with unread dates first", () => {
+    const [trip] = buildTripDrafts([parsePaySheetText(pageText())], "");
+    const trips = [
+      { ...trip, date: "2026-12-24", paysheet_num: "999" },
+      { ...trip, date: "2026-12-24", paysheet_num: "1000" },
+      { ...trip, date: "2026-12-23", paysheet_num: "2000" },
+      { ...trip, date: "", paysheet_num: "3000" },
+    ];
+    expect(sortTrips(trips).map((item) => item.paysheet_num)).toEqual([
+      "3000",
+      "2000",
+      "999",
+      "1000",
+    ]);
+  });
+
+  it("marks later copies of the same trailer and pay sheet", () => {
+    const entry = (paysheet_num: string, trailer_num: string) => ({
+      paysheet_num,
+      trailer_num,
+    });
+    expect(
+      findRepeats([
+        entry("1", "OA1"),
+        entry("1", "OA2"),
+        entry("1", " oa1 "),
+        entry("2", "OA1"),
+      ]),
+    ).toEqual([false, false, true, false]);
   });
 });
