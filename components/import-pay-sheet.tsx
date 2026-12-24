@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Input } from "@heroui/react";
@@ -47,6 +47,10 @@ const TRAILER_FIELDS: Array<[keyof TrailerDraft, string]> = [
   ["pay", "Gross Pay (optional)"],
 ];
 
+// Dragged text and links are left alone, so they still work in the form.
+const hasFiles = (transfer: DataTransfer | null) =>
+  transfer?.types.includes("Files") ?? false;
+
 export default function ImportPaySheet() {
   const router = useRouter();
   const [step, setStep] = useState<Step>("choose");
@@ -58,6 +62,7 @@ export default function ImportPaySheet() {
   const [showErrors, setShowErrors] = useState(false);
   const [duplicates, setDuplicates] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const pagesRef = useRef<PaySheetPage[]>([]);
   const reading = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -67,6 +72,17 @@ export default function ImportPaySheet() {
       reading.current?.abort();
       releasePages(pagesRef.current);
     };
+  }, []);
+
+  // A file dropped outside the box would open in the browser instead.
+  useEffect(() => {
+    const refuseFiles = (event: globalThis.DragEvent) => {
+      if (event.defaultPrevented || !hasFiles(event.dataTransfer)) return;
+      event.preventDefault();
+      event.dataTransfer!.dropEffect = "none";
+    };
+    window.addEventListener("dragover", refuseFiles);
+    return () => window.removeEventListener("dragover", refuseFiles);
   }, []);
 
   const entries = trips.flatMap(tripToSettlements);
@@ -145,6 +161,25 @@ export default function ImportPaySheet() {
     } finally {
       setProgress(null);
     }
+  };
+
+  const handleDragOver = (event: DragEvent) => {
+    if (progress !== null || !hasFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    setDragging(true);
+  };
+  const handleDragLeave = (event: DragEvent) => {
+    // Moving onto something inside the box is not leaving it.
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+      setDragging(false);
+  };
+  const handleDrop = (event: DragEvent) => {
+    setDragging(false);
+    if (!hasFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    const files = Array.from(event.dataTransfer.files);
+    if (progress === null && files.length) void handleFiles(files);
   };
 
   const startOver = () => {
@@ -261,7 +296,14 @@ export default function ImportPaySheet() {
       </div>
 
       {step === "choose" && (
-        <div className="flex flex-col items-start gap-3 rounded-xl border border-default-200 p-6">
+        <div
+          className={`flex flex-col items-start gap-3 rounded-xl border-2 border-dashed p-6 ${
+            dragging ? "border-primary bg-primary/10" : "border-default-300"
+          }`}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
           <span className="font-medium">Pay sheet PDFs</span>
           <input
             ref={fileInput}
@@ -288,6 +330,11 @@ export default function ImportPaySheet() {
           >
             {progress === null ? "Choose PDFs" : "Reading"}
           </Button>
+          {progress === null && (
+            <p className="hidden text-sm text-foreground/70 pointer-fine:block">
+              {dragging ? "Drop to import" : "Or drag them into this box."}
+            </p>
+          )}
           <p role="status" className="text-sm">
             {progress}
           </p>
