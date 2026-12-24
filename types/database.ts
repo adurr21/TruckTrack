@@ -27,7 +27,7 @@ export type Database = {
           pro_no: string;
           trailer_num: string;
           paysheet_num: string;
-          pay: number;
+          pay: number | null;
           created_at: string;
         };
         Insert: {
@@ -41,7 +41,7 @@ export type Database = {
           pro_no: string;
           trailer_num: string;
           paysheet_num: string;
-          pay: number;
+          pay?: number | null;
           created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["settlements"]["Insert"]>;

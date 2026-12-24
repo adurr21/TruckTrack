@@ -7,6 +7,7 @@ const config = [
   {
     ignores: [
       ".next/**",
+      "public/ocr/**",
       "node_modules/**",
       "next-env.d.ts",
       "components/tutorial/**",

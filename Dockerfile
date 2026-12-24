@@ -35,6 +35,7 @@ RUN apk add --no-cache dumb-init
 # Copy the self-contained production server and its static assets.
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
 
 # Create non-root user for security
 RUN addgroup -g 1001 -S nodejs
