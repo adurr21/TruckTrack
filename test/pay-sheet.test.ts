@@ -13,6 +13,7 @@ import {
   isValidDate,
   needsConfirmation,
   parseAmount,
+  splitAmount,
   sumPay,
 } from "@/lib/pay-sheet";
 import type { Settlement } from "@/types/database";
@@ -162,7 +163,24 @@ describe("paid amount", () => {
   it("accepts only plain dollar amounts", () => {
     expect(parseAmount("2618")).toBe(2618);
     expect(parseAmount("0.50")).toBe(0.5);
-    for (const value of ["", "-5", "1.234", "NaN", "1e5", null])
+    expect(parseAmount("$1,993.00")).toBe(1993);
+    expect(parseAmount("12,345,678")).toBe(12345678);
+    for (const value of ["", "-5", "1.234", "NaN", "1e5", "95,50", null])
       expect(parseAmount(value)).toBeNull();
+  });
+});
+
+describe("splitting a total", () => {
+  it("splits evenly", () => {
+    expect(splitAmount(382, 4)).toEqual([95.5, 95.5, 95.5, 95.5]);
+  });
+
+  it("puts leftover cents on the first rows so the total is exact", () => {
+    expect(splitAmount(382, 3)).toEqual([127.34, 127.33, 127.33]);
+    expect(splitAmount(0.02, 3)).toEqual([0.01, 0.01, 0]);
+    for (const count of [1, 3, 6, 7, 19])
+      expect(sumPay(splitAmount(1993.01, count).map((pay) => ({ pay })))).toBe(
+        1993.01,
+      );
   });
 });
