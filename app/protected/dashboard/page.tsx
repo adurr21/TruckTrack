@@ -277,7 +277,7 @@ export default function Dashboard() {
   return (
     <section className="flex flex-col items-center gap-6">
       <h1 className="text-center text-3xl font-bold">TruckTrack Dashboard</h1>
-      <div className="flex gap-5">
+      <div className="flex flex-wrap justify-center gap-x-5 gap-y-3">
         <Button
           color="primary"
           onPress={() => router.push("/protected/dashboard/new")}
@@ -285,6 +285,13 @@ export default function Dashboard() {
           isDisabled={!userId}
         >
           Create Job Entry
+        </Button>
+        <Button
+          variant="flat"
+          onPress={() => router.push("/protected/dashboard/pay-sheet")}
+          className="w-[150px]"
+        >
+          Weekly Pay Sheet
         </Button>
         <ExportCSVButton data={data} filename="settlements.csv" />
       </div>
