@@ -1,4 +1,4 @@
-import type { Settlement } from "@/types/database";
+import type { Settlement, WeeklyBonus, WeeklyPayment } from "@/types/database";
 
 export type PaySheetDay = {
   date: string;
@@ -8,6 +8,13 @@ export type PaySheetDay = {
 
 const WEEKDAYS = ["Sun", "Mon", "Tues", "Wed", "Thur", "Fri", "Sat"];
 const DAY_MS = 24 * 60 * 60 * 1000;
+const USD_FORMATTER = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+});
+
+export const formatUsd = (amount: number) =>
+  USD_FORMATTER.format(Number(amount));
 
 const toUtcDate = (date: string) => new Date(`${date}T00:00:00Z`);
 const toIsoDate = (date: Date) => date.toISOString().slice(0, 10);
@@ -56,12 +63,16 @@ export function formatShortDate(date: string) {
   }).format(toUtcDate(date));
 }
 
-export function sumPay(rows: Pick<Settlement, "pay">[]) {
-  const cents = rows.reduce(
-    (total, row) => total + Math.round(Number(row.pay ?? 0) * 100),
+function sumAmounts(amounts: (number | null)[]) {
+  const cents = amounts.reduce<number>(
+    (total, amount) => total + Math.round(Number(amount ?? 0) * 100),
     0,
   );
   return cents / 100;
+}
+
+export function sumPay(rows: Pick<Settlement, "pay">[]) {
+  return sumAmounts(rows.map((row) => row.pay));
 }
 
 /** Groups rows by date, oldest first, keeping the given order within a day. */
@@ -77,4 +88,34 @@ export function groupByDay(rows: Settlement[]): PaySheetDay[] {
     rows: dayRows,
     total: sumPay(dayRows),
   })).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function calculatePaid(
+  rows: Pick<Settlement, "pay">[],
+  bonuses: Pick<WeeklyBonus, "amount">[],
+) {
+  return sumAmounts([
+    sumPay(rows),
+    ...bonuses.map((bonus) => Number(bonus.amount)),
+  ]);
+}
+
+/** True until the user confirms, and again if the week's total changes later. */
+export function needsConfirmation(
+  payment: Pick<WeeklyPayment, "calculated_amount"> | null,
+  calculated: number,
+) {
+  return !payment || Number(payment.calculated_amount) !== calculated;
+}
+
+/** Pay usually arrives on the Friday after the week ends. */
+export function getDefaultPaidDate(weekStart: string) {
+  return addDays(weekStart, 11);
+}
+
+/** Reads a form amount in dollars; null when it is not a valid amount. */
+export function parseAmount(value: unknown) {
+  if (typeof value !== "string" || !/^\d{1,8}(\.\d{1,2})?$/.test(value.trim()))
+    return null;
+  return Number(value);
 }
