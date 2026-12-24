@@ -113,9 +113,22 @@ export function getDefaultPaidDate(weekStart: string) {
   return addDays(weekStart, 11);
 }
 
-/** Reads a form amount in dollars; null when it is not a valid amount. */
+/** Reads a typed amount such as 382, 382.50 or $1,993; null when invalid. */
 export function parseAmount(value: unknown) {
-  if (typeof value !== "string" || !/^\d{1,8}(\.\d{1,2})?$/.test(value.trim()))
+  if (typeof value !== "string") return null;
+  const text = value.trim().replace(/^\$\s*/, "");
+  if (!/^(\d{1,8}|\d{1,2}(,\d{3}){1,2}|\d{3},\d{3})(\.\d{1,2})?$/.test(text))
     return null;
-  return Number(value);
+  return Number(text.replaceAll(",", ""));
+}
+
+/** Splits a total evenly to the cent; the first shares take leftover cents. */
+export function splitAmount(total: number, count: number) {
+  const cents = Math.round(total * 100);
+  const share = Math.floor(cents / count);
+  const leftover = cents % count;
+  return Array.from(
+    { length: count },
+    (_, index) => (share + (index < leftover ? 1 : 0)) / 100,
+  );
 }

@@ -123,6 +123,7 @@ export default async function PaySheetPage({
         </p>
       ) : hasPay || payment ? (
         <PaySheetTable
+          key={weekStart}
           weekStart={weekStart}
           rows={rows ?? []}
           bonuses={paymentFailed ? [] : bonuses}

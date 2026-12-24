@@ -1,7 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getWeekStart, isValidDate, parseAmount } from "@/lib/pay-sheet";
+import {
+  getWeekStart,
+  isValidDate,
+  parseAmount,
+  splitAmount,
+} from "@/lib/pay-sheet";
 import { createClient } from "@/utils/supabase/server";
 
 type ActionResult = { error?: string };
@@ -22,6 +27,49 @@ function getWeek(formData: FormData) {
 }
 
 const refresh = () => revalidatePath("/protected/dashboard/pay-sheet");
+
+/** Splits the total evenly over the entries. A blank total clears their pay. */
+export async function savePay(
+  sheetIds: string[],
+  total: string,
+): Promise<ActionResult> {
+  const ids = Array.from(new Set(sheetIds));
+  const amount = parseAmount(total);
+  if (!ids.length || (amount === null && total.trim()))
+    return { error: "Enter a valid amount." };
+
+  const { supabase, user } = await getSession();
+  if (!user) return NOT_SIGNED_IN;
+
+  // An even split has at most two different amounts, so at most two updates.
+  const idsByPay = new Map<number | null, string[]>();
+  const shares = amount === null ? [] : splitAmount(amount, ids.length);
+  ids.forEach((id, index) => {
+    const pay = shares[index] ?? null;
+    idsByPay.set(pay, [...(idsByPay.get(pay) ?? []), id]);
+  });
+  const results = await Promise.all(
+    Array.from(idsByPay, ([pay, group]) =>
+      supabase
+        .from("settlements")
+        .update({ pay })
+        .in("sheet_id", group)
+        .eq("user_id", user.id)
+        .select("sheet_id"),
+    ),
+  );
+  refresh();
+  const saved = results.reduce(
+    (count, result) => count + (result.data?.length ?? 0),
+    0,
+  );
+  if (saved === ids.length) return {};
+  return {
+    error: saved
+      ? "Some rows were not saved. Try again."
+      : "Could not save the gross pay.",
+  };
+}
 
 export async function addBonus(formData: FormData): Promise<ActionResult> {
   const week = getWeek(formData);
