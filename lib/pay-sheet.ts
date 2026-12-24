@@ -3,6 +3,7 @@ import type { Settlement, WeeklyBonus, WeeklyPayment } from "@/types/database";
 export type PaySheetDay = {
   date: string;
   rows: Settlement[];
+  bonuses: WeeklyBonus[];
   total: number;
 };
 
@@ -75,18 +76,26 @@ export function sumPay(rows: Pick<Settlement, "pay">[]) {
   return sumAmounts(rows.map((row) => row.pay));
 }
 
-/** Groups rows by date, oldest first, keeping the given order within a day. */
-export function groupByDay(rows: Settlement[]): PaySheetDay[] {
-  const days = new Map<string, Settlement[]>();
-  for (const row of rows) {
-    const day = days.get(row.date);
-    if (day) day.push(row);
-    else days.set(row.date, [row]);
-  }
-  return Array.from(days, ([date, dayRows]) => ({
-    date,
-    rows: dayRows,
-    total: sumPay(dayRows),
+/**
+ * Groups rows and dated bonuses by date, oldest first, keeping the given order
+ * within a day. Bonuses without a date belong to the week and are left out.
+ */
+export function groupByDay(
+  rows: Settlement[],
+  bonuses: WeeklyBonus[] = [],
+): PaySheetDay[] {
+  const days = new Map<string, Omit<PaySheetDay, "total">>();
+  const getDay = (date: string) => {
+    const day = days.get(date) ?? { date, rows: [], bonuses: [] };
+    days.set(date, day);
+    return day;
+  };
+  for (const row of rows) getDay(row.date).rows.push(row);
+  for (const bonus of bonuses)
+    if (bonus.bonus_date) getDay(bonus.bonus_date).bonuses.push(bonus);
+  return Array.from(days.values(), (day) => ({
+    ...day,
+    total: calculatePaid(day.rows, day.bonuses),
   })).sort((a, b) => a.date.localeCompare(b.date));
 }
 

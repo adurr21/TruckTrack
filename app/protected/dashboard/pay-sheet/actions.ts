@@ -27,6 +27,13 @@ function getWeek(formData: FormData) {
   return isValidDate(week) && getWeekStart(week) === week ? week : null;
 }
 
+const needsDateColumn = {
+  error:
+    "Dates on bonuses need a database update first. Run the file 20261224230000_add_bonus_date.sql in Supabase.",
+};
+// PostgREST's code for a column that does not exist.
+const isMissingColumn = (error: { code: string }) => error.code === "PGRST204";
+
 const refresh = () => revalidatePath("/protected/dashboard/pay-sheet");
 
 /** Splits the total evenly over the entries. A blank total clears their pay. */
@@ -79,15 +86,46 @@ export async function addBonus(formData: FormData): Promise<ActionResult> {
   const week = getWeek(formData);
   const name = String(formData.get("name") ?? "").trim();
   const amount = parseAmount(formData.get("amount"));
+  const date = formData.get("bonus_date");
+  if (date && (!isValidDate(date) || getWeekStart(date) !== week))
+    return { error: "Pick a day in this week." };
   if (!week || !name || name.length > 100 || !amount)
     return { error: "Enter a name and an amount above zero." };
 
   const { supabase, user } = await getSession();
   if (!user) return NOT_SIGNED_IN;
-  const { error } = await supabase
+  const { error } = await supabase.from("weekly_bonuses").insert({
+    user_id: user.id,
+    week_start: week,
+    name,
+    amount,
+    ...(date ? { bonus_date: date } : {}),
+  });
+  if (error)
+    return isMissingColumn(error)
+      ? needsDateColumn
+      : { error: "Could not save the bonus." };
+  refresh();
+  return {};
+}
+
+/** Moves a bonus to a day of its week. A blank date is for the whole week. */
+export async function setBonusDate(
+  id: string,
+  date: string,
+): Promise<ActionResult> {
+  if (date && !isValidDate(date)) return { error: "Pick a day in this week." };
+  const { supabase, user } = await getSession();
+  if (!user) return NOT_SIGNED_IN;
+  const { data, error } = await supabase
     .from("weekly_bonuses")
-    .insert({ user_id: user.id, week_start: week, name, amount });
-  if (error) return { error: "Could not save the bonus." };
+    .update({ bonus_date: date || null })
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select("id");
+  if (error && isMissingColumn(error)) return needsDateColumn;
+  if (error || !data.length)
+    return { error: "Could not change the day of the bonus." };
   refresh();
   return {};
 }
