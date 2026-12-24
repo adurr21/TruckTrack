@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import {
   getWeekStart,
@@ -48,6 +49,8 @@ export async function savePay(
     const pay = shares[index] ?? null;
     idsByPay.set(pay, [...(idsByPay.get(pay) ?? []), id]);
   });
+  // Lets both updates be undone together.
+  const actionId = randomUUID();
   const results = await Promise.all(
     Array.from(idsByPay, ([pay, group]) =>
       supabase
@@ -55,7 +58,8 @@ export async function savePay(
         .update({ pay })
         .in("sheet_id", group)
         .eq("user_id", user.id)
-        .select("sheet_id"),
+        .select("sheet_id")
+        .setHeader("x-action-id", actionId),
     ),
   );
   refresh();

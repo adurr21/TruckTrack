@@ -93,7 +93,25 @@ export type Database = {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      recent_actions: {
+        Args: Record<string, never>;
+        Returns: {
+          action_id: string;
+          created_at: string;
+          table_name: string;
+          row_count: number;
+          paysheet_nums: string[] | null;
+          first_old: Json;
+          first_new: Json;
+          undone: boolean;
+        }[];
+      };
+      undo_action: {
+        Args: { target: string; redo?: boolean };
+        Returns: undefined;
+      };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };
@@ -106,3 +124,5 @@ export type WeeklyPayment =
   Database["public"]["Tables"]["weekly_payments"]["Row"];
 export type SettlementInsert =
   Database["public"]["Tables"]["settlements"]["Insert"];
+export type RecentAction =
+  Database["public"]["Functions"]["recent_actions"]["Returns"][number];

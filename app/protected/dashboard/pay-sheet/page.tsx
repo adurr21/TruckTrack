@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { LinkButton } from "@/components/ui/link-button";
+import RecentChanges from "@/components/recent-changes";
 import PaySheetTable from "@/components/pay-sheet-table";
 import PaySheetPayment from "@/components/pay-sheet-payment";
 import {
@@ -116,6 +117,7 @@ export default async function PaySheetPage({
             Go
           </Button>
         </form>
+        <RecentChanges />
       </div>
       {failed ? (
         <p role="alert" className="text-sm text-danger">
