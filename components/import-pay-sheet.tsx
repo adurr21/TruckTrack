@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Input } from "@heroui/react";
+import { Upload } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import {
   readPaySheetPdf,
@@ -58,6 +59,7 @@ export default function ImportPaySheet() {
   const [busy, setBusy] = useState(false);
   const pagesRef = useRef<PaySheetPage[]>([]);
   const mounted = useRef(true);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -248,14 +250,14 @@ export default function ImportPaySheet() {
 
       {step === "choose" && (
         <div className="flex flex-col items-start gap-3 rounded-xl border border-default-200 p-6">
-          <label htmlFor="pay-sheet-file" className="font-medium">
-            Pay sheet PDF
-          </label>
+          <span className="font-medium">Pay sheet PDF</span>
           <input
+            ref={fileInput}
             id="pay-sheet-file"
             type="file"
             accept="application/pdf,.pdf"
-            className="max-w-full"
+            aria-label="Pay sheet PDF"
+            className="hidden"
             disabled={progress !== null}
             onChange={(event) => {
               const file = event.target.files?.[0];
@@ -263,6 +265,16 @@ export default function ImportPaySheet() {
               if (file) void handleFile(file);
             }}
           />
+          <Button
+            color="primary"
+            isLoading={progress !== null}
+            startContent={
+              progress === null && <Upload aria-hidden="true" size={18} />
+            }
+            onPress={() => fileInput.current?.click()}
+          >
+            {progress === null ? "Choose PDF" : "Reading PDF"}
+          </Button>
           <p role="status" className="text-sm">
             {progress}
           </p>
