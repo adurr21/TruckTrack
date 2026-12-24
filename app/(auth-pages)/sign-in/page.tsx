@@ -1,7 +1,7 @@
 import { signInAction } from "@/app/actions";
 import { FormMessage, Message } from "@/components/form-message";
 import { SubmitButton } from "@/components/submit-button";
-import { Input } from "@heroui/react";
+import { Input } from "@/components/ui/input";
 import Link from "next/link";
 
 export default async function Login(props: { searchParams: Promise<Message> }) {

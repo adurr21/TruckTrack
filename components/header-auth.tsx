@@ -1,6 +1,6 @@
 import { signOutAction } from "@/app/actions";
-import Link from "next/link";
-import { Button } from "@heroui/react";
+import { Button } from "@/components/ui/button";
+import { LinkButton } from "@/components/ui/link-button";
 import { createClient } from "@/utils/supabase/server";
 
 export default async function AuthButton() {
@@ -29,12 +29,12 @@ export default async function AuthButton() {
     </div>
   ) : (
     <div className="flex gap-2">
-      <Button as={Link} href="/sign-in" color="primary" variant="solid">
+      <LinkButton href="/sign-in" color="primary" variant="solid">
         Sign in
-      </Button>
-      <Button as={Link} href="/sign-up" color="primary" variant="solid">
+      </LinkButton>
+      <LinkButton href="/sign-up" color="primary" variant="solid">
         Sign up
-      </Button>
+      </LinkButton>
     </div>
   );
 }

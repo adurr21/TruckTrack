@@ -4,7 +4,7 @@ Complete guide for setting up TruckTrack with the latest Next.js, HeroUI, and Do
 
 ## Prerequisites
 
-- Node.js 18+ (Node 20 recommended)
+- Node.js 22.13+ (Node 24 recommended)
 - npm or yarn
 - Docker and Docker Compose (for containerized deployment)
 - A Supabase account and project
@@ -85,7 +85,7 @@ After the refactoring, the key directories are:
 - **`utils/`** - Utility functions
   - `supabase/` - Supabase client setup and middleware
 - **`public/`** - Static assets
-- **`middleware.ts`** - Request middleware for session management
+- **`proxy.ts`** - Request middleware for session management
 
 ## Key Changes from Previous Setup
 
@@ -116,7 +116,7 @@ The project now uses the latest Next.js with:
 
 ### Middleware
 
-The middleware setup in `middleware.ts` and `utils/supabase/middleware.ts` handles:
+The middleware setup in `proxy.ts` and `utils/supabase/middleware.ts` handles:
 
 - Session refresh for Supabase authentication
 - Route protection (redirecting unauthenticated users)
