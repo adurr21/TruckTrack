@@ -76,7 +76,9 @@ export default function PaySheetTable({
                 <td className={cell}>{row.trailer_num}</td>
                 <td className={cell}>{row.paysheet_num}</td>
                 <td className={payCell}>
-                  {Number(row.pay) !== 0 && formatUsd(row.pay)}
+                  {row.pay !== null &&
+                    Number(row.pay) !== 0 &&
+                    formatUsd(row.pay)}
                 </td>
               </tr>
             ))}
