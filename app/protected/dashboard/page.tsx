@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Button,
   Input,
@@ -72,6 +72,59 @@ const TRUNCATION_LIMITS: Record<FilterKey, number> = {
   pay: 16,
 };
 
+function SortHeader({
+  column,
+  label,
+  sortBy,
+  sortOrder,
+  onSort,
+}: {
+  column: SortKey;
+  label: string;
+  sortBy: SortKey;
+  sortOrder: SortOrder;
+  onSort: (key: SortKey) => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={`Sort by ${label}`}
+      onClick={() => onSort(column)}
+      className="flex items-center gap-2 font-semibold"
+    >
+      <span>{label}</span>
+      {sortBy === column &&
+        (sortOrder === "asc" ? (
+          <ArrowUp aria-hidden="true" size={14} />
+        ) : (
+          <ArrowDown aria-hidden="true" size={14} />
+        ))}
+    </button>
+  );
+}
+
+function DetailCell({
+  value,
+  onSelect,
+}: {
+  value: string;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="block max-w-full truncate text-left hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      title="Click to view the full value"
+      onClick={(event) => {
+        event.stopPropagation();
+        onSelect();
+      }}
+    >
+      {value}
+    </button>
+  );
+}
+
 export default function Dashboard() {
   const router = useRouter();
   const [data, setData] = useState<Settlement[]>([]);
@@ -79,7 +132,7 @@ export default function Dashboard() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [selectedRow, setSelectedRow] = useState<Settlement | null>(null);
-  const [page, setPage] = useState(1);
+  const [requestedPage, setPage] = useState(1);
   const [sortBy, setSortBy] = useState<SortKey>("date");
   const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
   const [search, setSearch] = useState("");
@@ -88,33 +141,29 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const fetchData = useCallback(async () => {
-    const supabase = createClient();
-    setLoading(true);
-    setError(null);
-    const { data: auth, error: authError } = await supabase.auth.getUser();
-    if (authError || !auth.user) {
-      setUserId(null);
-      setData([]);
-      setLoading(false);
-      if (authError) setError("Could not verify your session.");
-      return;
-    }
-    setUserId(auth.user.id);
-    const { data: rows, error: queryError } = await supabase
-      .from("settlements")
-      .select("*")
-      .eq("user_id", auth.user.id)
-      .order("date", { ascending: false })
-      .order("sheet_id", { ascending: true });
-    if (queryError) setError("Could not load settlements.");
-    else setData(rows ?? []);
-    setLoading(false);
-  }, []);
 
   useEffect(() => {
-    void fetchData();
-  }, [fetchData]);
+    const loadSettlements = async () => {
+      const supabase = createClient();
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      if (authError || !auth.user) {
+        if (authError) setError("Could not verify your session.");
+        setLoading(false);
+        return;
+      }
+      setUserId(auth.user.id);
+      const { data: rows, error: queryError } = await supabase
+        .from("settlements")
+        .select("*")
+        .eq("user_id", auth.user.id)
+        .order("date", { ascending: false })
+        .order("sheet_id", { ascending: true });
+      if (queryError) setError("Could not load settlements.");
+      else setData(rows ?? []);
+      setLoading(false);
+    };
+    void loadSettlements();
+  }, []);
 
   const filteredData = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
@@ -162,16 +211,12 @@ export default function Dashboard() {
   }, [filteredData, sortBy, sortOrder]);
 
   const pageCount = Math.ceil(sortedData.length / PAGE_SIZE);
+  // Deleting or filtering can leave the requested page past the end.
+  const page = Math.min(requestedPage, Math.max(pageCount, 1));
   const visibleData = sortedData.slice(
     (page - 1) * PAGE_SIZE,
     page * PAGE_SIZE,
   );
-
-  useEffect(() => {
-    setPage((currentPage) =>
-      pageCount > 0 ? Math.min(currentPage, pageCount) : 1,
-    );
-  }, [pageCount]);
 
   const updateFilter = (key: FilterKey, value: string) => {
     setFilters((currentFilters) => ({ ...currentFilters, [key]: value }));
@@ -210,28 +255,7 @@ export default function Dashboard() {
       currentData.filter((settlement) => settlement.sheet_id !== deleteId),
     );
   };
-  const SortHeader = ({
-    column,
-    label,
-  }: {
-    column: SortKey;
-    label: string;
-  }) => (
-    <button
-      type="button"
-      aria-label={`Sort by ${label}`}
-      onClick={() => handleSort(column)}
-      className="flex items-center gap-2 font-semibold"
-    >
-      <span>{label}</span>
-      {sortBy === column &&
-        (sortOrder === "asc" ? (
-          <ArrowUp aria-hidden="true" size={14} />
-        ) : (
-          <ArrowDown aria-hidden="true" size={14} />
-        ))}
-    </button>
-  );
+  const sortProps = { sortBy, sortOrder, onSort: handleSort };
 
   const labels = {
     date: "Date",
@@ -261,19 +285,6 @@ export default function Dashboard() {
       (key) => values[key].length > TRUNCATION_LIMITS[key],
     );
   };
-  const DetailCell = ({ row, value }: { row: Settlement; value: string }) => (
-    <button
-      type="button"
-      className="block max-w-full truncate text-left hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      title="Click to view the full value"
-      onClick={(event) => {
-        event.stopPropagation();
-        setSelectedRow(row);
-      }}
-    >
-      {value}
-    </button>
-  );
   const hasActiveFilters = Boolean(
     search || Object.values(filters).some(Boolean),
   );
@@ -463,31 +474,51 @@ export default function Dashboard() {
         >
           <TableHeader>
             <TableColumn className="w-[13%]">
-              <SortHeader column="date" label={labels.date} />
+              <SortHeader column="date" label={labels.date} {...sortProps} />
             </TableColumn>
             <TableColumn className="w-[8%]">
-              <SortHeader column="truck_num" label={labels.truck_num} />
+              <SortHeader
+                column="truck_num"
+                label={labels.truck_num}
+                {...sortProps}
+              />
             </TableColumn>
             <TableColumn className="w-[8%]">
-              <SortHeader column="dollie_num" label={labels.dollie_num} />
+              <SortHeader
+                column="dollie_num"
+                label={labels.dollie_num}
+                {...sortProps}
+              />
             </TableColumn>
             <TableColumn className="w-[12%]">
-              <SortHeader column="to" label={labels.to} />
+              <SortHeader column="to" label={labels.to} {...sortProps} />
             </TableColumn>
             <TableColumn className="w-[12%]">
-              <SortHeader column="from" label={labels.from} />
+              <SortHeader column="from" label={labels.from} {...sortProps} />
             </TableColumn>
             <TableColumn className="w-[9%]">
-              <SortHeader column="pro_no" label={labels.pro_no} />
+              <SortHeader
+                column="pro_no"
+                label={labels.pro_no}
+                {...sortProps}
+              />
             </TableColumn>
             <TableColumn className="w-[10%]">
-              <SortHeader column="trailer_num" label={labels.trailer_num} />
+              <SortHeader
+                column="trailer_num"
+                label={labels.trailer_num}
+                {...sortProps}
+              />
             </TableColumn>
             <TableColumn className="w-[11%]">
-              <SortHeader column="paysheet_num" label={labels.paysheet_num} />
+              <SortHeader
+                column="paysheet_num"
+                label={labels.paysheet_num}
+                {...sortProps}
+              />
             </TableColumn>
             <TableColumn className="w-[10%]">
-              <SortHeader column="pay" label={labels.pay} />
+              <SortHeader column="pay" label={labels.pay} {...sortProps} />
             </TableColumn>
             <TableColumn className="w-[7%]">Actions</TableColumn>
           </TableHeader>
@@ -496,7 +527,10 @@ export default function Dashboard() {
               <TableRow key={row.sheet_id}>
                 <TableCell>
                   <div className="flex min-w-0 items-center gap-1">
-                    <DetailCell row={row} value={getDisplayValues(row).date} />
+                    <DetailCell
+                      onSelect={() => setSelectedRow(row)}
+                      value={getDisplayValues(row).date}
+                    />
                     {hasTruncatedValue(row) && (
                       <span
                         className="shrink-0 text-warning"
@@ -510,39 +544,51 @@ export default function Dashboard() {
                 </TableCell>
                 <TableCell>
                   <DetailCell
-                    row={row}
+                    onSelect={() => setSelectedRow(row)}
                     value={getDisplayValues(row).truck_num}
                   />
                 </TableCell>
                 <TableCell>
                   <DetailCell
-                    row={row}
+                    onSelect={() => setSelectedRow(row)}
                     value={getDisplayValues(row).dollie_num}
                   />
                 </TableCell>
                 <TableCell>
-                  <DetailCell row={row} value={getDisplayValues(row).to} />
-                </TableCell>
-                <TableCell>
-                  <DetailCell row={row} value={getDisplayValues(row).from} />
-                </TableCell>
-                <TableCell>
-                  <DetailCell row={row} value={getDisplayValues(row).pro_no} />
+                  <DetailCell
+                    onSelect={() => setSelectedRow(row)}
+                    value={getDisplayValues(row).to}
+                  />
                 </TableCell>
                 <TableCell>
                   <DetailCell
-                    row={row}
+                    onSelect={() => setSelectedRow(row)}
+                    value={getDisplayValues(row).from}
+                  />
+                </TableCell>
+                <TableCell>
+                  <DetailCell
+                    onSelect={() => setSelectedRow(row)}
+                    value={getDisplayValues(row).pro_no}
+                  />
+                </TableCell>
+                <TableCell>
+                  <DetailCell
+                    onSelect={() => setSelectedRow(row)}
                     value={getDisplayValues(row).trailer_num}
                   />
                 </TableCell>
                 <TableCell>
                   <DetailCell
-                    row={row}
+                    onSelect={() => setSelectedRow(row)}
                     value={getDisplayValues(row).paysheet_num}
                   />
                 </TableCell>
                 <TableCell>
-                  <DetailCell row={row} value={getDisplayValues(row).pay} />
+                  <DetailCell
+                    onSelect={() => setSelectedRow(row)}
+                    value={getDisplayValues(row).pay}
+                  />
                 </TableCell>
                 <TableCell>
                   <Button

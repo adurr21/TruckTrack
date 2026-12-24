@@ -4,7 +4,7 @@ TruckTrack is a Next.js application for recording trucking settlements, protecte
 
 ## Local setup
 
-Use Node.js 20 or newer. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_SITE_URL` (usually `http://localhost:3000`). Install and verify with:
+Use Node.js 24 (22.13 or newer also works). Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_SITE_URL` (usually `http://localhost:3000`). Install and verify with:
 
 ```sh
 npm ci
@@ -23,7 +23,7 @@ Because new Supabase projects may not expose tables to the Data API automaticall
 
 With a linked local Supabase project, regenerate types with `npm run types:generate`. Review the generated file before committing it. SQL policy checks live in `supabase/tests/rls.sql`; the application unit tests cover redirect validation, CSV escaping, and input contracts.
 
-The standard gate is `npm run verify`, which runs TypeScript, ESLint, Prettier, Vitest, and the production build. CI runs the same command on Node 20.
+The standard gate is `npm run verify`, which runs TypeScript, ESLint, Prettier, Vitest, and the production build. CI runs the same command on Node 24.
 
 ## Recovery smoke test
 
