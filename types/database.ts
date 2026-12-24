@@ -54,6 +54,7 @@ export type Database = {
           week_start: string;
           name: string;
           amount: number;
+          bonus_date: string | null;
           created_at: string;
         };
         Insert: {
@@ -62,6 +63,7 @@ export type Database = {
           week_start: string;
           name: string;
           amount: number;
+          bonus_date?: string | null;
           created_at?: string;
         };
         Update: Partial<

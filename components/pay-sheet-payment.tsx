@@ -7,10 +7,14 @@ import {
   addBonus,
   deleteBonus,
   savePayment,
+  setBonusDate,
 } from "@/app/protected/dashboard/pay-sheet/actions";
 import {
+  addDays,
+  formatShortDate,
   formatUsd,
   getDefaultPaidDate,
+  getShiftLabel,
   needsConfirmation,
 } from "@/lib/pay-sheet";
 import type { WeeklyBonus, WeeklyPayment } from "@/types/database";
@@ -19,6 +23,22 @@ const field =
   "h-10 w-full rounded-lg bg-default-100 px-3 text-base text-foreground";
 const card =
   "flex flex-1 flex-col gap-3 rounded-lg border border-default-300 p-4";
+
+function DayOptions({ weekStart }: { weekStart: string }) {
+  return (
+    <>
+      <option value="">Whole week</option>
+      {[0, 1, 2, 3, 4, 5, 6].map((offset) => {
+        const date = addDays(weekStart, offset);
+        return (
+          <option key={date} value={date}>
+            {getShiftLabel(date)}, {formatShortDate(date)}
+          </option>
+        );
+      })}
+    </>
+  );
+}
 
 export default function PaySheetPayment({
   weekStart,
@@ -171,10 +191,25 @@ export default function PaySheetPayment({
           {bonuses.length > 0 && (
             <ul className="flex flex-col gap-1">
               {bonuses.map((bonus) => (
-                <li key={bonus.id} className="flex items-center gap-3 text-sm">
-                  <span className="min-w-0 flex-1 break-words">
+                <li
+                  key={bonus.id}
+                  className="flex flex-wrap items-center gap-x-3 text-sm"
+                >
+                  <span className="min-w-0 basis-full break-words sm:flex-1 sm:basis-0">
                     {bonus.name}
                   </span>
+                  <select
+                    aria-label={`Day for ${bonus.name}`}
+                    className="h-9 min-w-0 flex-1 rounded-lg bg-default-100 px-2 text-base text-foreground sm:flex-none sm:text-sm"
+                    value={bonus.bonus_date ?? ""}
+                    disabled={pending}
+                    onChange={(event) => {
+                      const date = event.target.value;
+                      run(() => setBonusDate(bonus.id, date));
+                    }}
+                  >
+                    <DayOptions weekStart={weekStart} />
+                  </select>
                   <span>{formatUsd(bonus.amount)}</span>
                   <Button
                     isIconOnly
@@ -218,6 +253,12 @@ export default function PaySheetPayment({
                 />
               </label>
             </div>
+            <label className="text-sm">
+              Day
+              <select name="bonus_date" className={field}>
+                <DayOptions weekStart={weekStart} />
+              </select>
+            </label>
             <Button
               type="submit"
               variant="flat"

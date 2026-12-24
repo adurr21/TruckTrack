@@ -117,6 +117,7 @@ describe("paid amount", () => {
     week_start: "2026-11-30",
     name: "Holiday bonus",
     amount: 625,
+    bonus_date: null as string | null,
     created_at: "",
   };
   const payment = {
@@ -182,5 +183,55 @@ describe("splitting a total", () => {
       expect(sumPay(splitAmount(1993.01, count).map((pay) => ({ pay })))).toBe(
         1993.01,
       );
+  });
+});
+
+describe("bonuses with a date", () => {
+  const rows = [row("a", "2026-12-01", 382), row("b", "2026-12-02", 382)];
+  const bonus = (id: string, bonus_date: string | null, amount: number) => ({
+    id,
+    user_id: "u",
+    week_start: "2026-11-30",
+    name: `Bonus ${id}`,
+    amount,
+    bonus_date,
+    created_at: "",
+  });
+
+  it("adds them to their day, even one without entries", () => {
+    const days = groupByDay(rows, [
+      bonus("x", "2026-12-04", 50),
+      bonus("y", "2026-12-01", 100),
+      bonus("z", null, 625),
+    ]);
+    expect(
+      days.map((day) => [day.date, day.bonuses.length, day.total]),
+    ).toEqual([
+      ["2026-12-01", 1, 482],
+      ["2026-12-02", 0, 382],
+      ["2026-12-04", 1, 50],
+    ]);
+  });
+
+  it("counts each bonus once in the week and paid totals", () => {
+    const bonuses = [bonus("y", "2026-12-01", 100), bonus("z", null, 625)];
+    const calculated = calculatePaid(rows, bonuses);
+    const html = renderToStaticMarkup(
+      createElement(PaySheetTable, {
+        weekStart: "2026-11-30",
+        rows,
+        bonuses,
+        calculated,
+      }),
+    );
+    expect(calculated).toBe(1489);
+    expect(html.match(/Bonus y/g)).toHaveLength(1);
+    expect(html.match(/Bonus z/g)).toHaveLength(1);
+    const footer = html.slice(html.indexOf("<tfoot>"));
+    expect(footer.match(/\$[\d,.]+/g)).toEqual([
+      "$864.00",
+      "$625.00",
+      "$1,489.00",
+    ]);
   });
 });

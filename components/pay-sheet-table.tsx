@@ -4,13 +4,13 @@ import { useState } from "react";
 import PaySheetPayCell from "@/components/pay-sheet-pay-cell";
 import PaySheetSplit from "@/components/pay-sheet-split";
 import {
+  calculatePaid,
   formatShortDate,
   formatUsd,
   getShiftLabel,
   getWeekNumber,
   groupByDay,
   needsConfirmation,
-  sumPay,
 } from "@/lib/pay-sheet";
 import type { Settlement, WeeklyBonus, WeeklyPayment } from "@/types/database";
 
@@ -59,6 +59,8 @@ export default function PaySheetTable({
       }
       return next;
     });
+  const datedBonuses = bonuses.filter((bonus) => bonus.bonus_date);
+  const weekBonuses = bonuses.filter((bonus) => !bonus.bonus_date);
   const weekNumber = getWeekNumber(weekStart);
   return (
     <div className="flex w-full flex-col gap-3">
@@ -75,7 +77,7 @@ export default function PaySheetTable({
         tabIndex={0}
       >
         <table className="w-full min-w-[820px] border-collapse text-center text-sm">
-          {groupByDay(rows).map((day) => (
+          {groupByDay(rows, bonuses).map((day) => (
             <tbody key={day.date} className="border-b-2 border-b-foreground">
               <tr className="border-y-2 border-y-foreground font-bold">
                 <th
@@ -91,18 +93,20 @@ export default function PaySheetTable({
                 ))}
                 <th scope="col" className={`${payCell} w-36`}>
                   <div className="flex items-center justify-between gap-2">
-                    <input
-                      type="checkbox"
-                      aria-label={`Select all rows for ${getShiftLabel(day.date)}`}
-                      className={checkbox}
-                      checked={day.rows.every((row) =>
-                        selectedIds.has(row.sheet_id),
-                      )}
-                      onChange={(event) =>
-                        select(day.rows, event.target.checked)
-                      }
-                    />
-                    <span className="whitespace-nowrap">Gross Pay</span>
+                    {day.rows.length > 0 && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Select all rows for ${getShiftLabel(day.date)}`}
+                        className={checkbox}
+                        checked={day.rows.every((row) =>
+                          selectedIds.has(row.sheet_id),
+                        )}
+                        onChange={(event) =>
+                          select(day.rows, event.target.checked)
+                        }
+                      />
+                    )}
+                    <span className="ml-auto whitespace-nowrap">Gross Pay</span>
                   </div>
                 </th>
               </tr>
@@ -148,6 +152,23 @@ export default function PaySheetTable({
                   </td>
                 </tr>
               ))}
+              {day.bonuses.map((bonus, index) => (
+                <tr key={bonus.id}>
+                  <td className={`${cell} text-right`}>
+                    {index === 0 &&
+                      day.rows.length === 0 &&
+                      formatShortDate(day.date)}
+                  </td>
+                  <th
+                    scope="row"
+                    colSpan={7}
+                    className={`${cell} text-right font-normal`}
+                  >
+                    {bonus.name}
+                  </th>
+                  <td className={payCell}>{formatUsd(bonus.amount)}</td>
+                </tr>
+              ))}
               <tr className="font-bold">
                 <th scope="row" colSpan={8} className={cell}>
                   <span className="sr-only">
@@ -163,9 +184,11 @@ export default function PaySheetTable({
               <th scope="row" colSpan={8} className={`${cell} text-left`}>
                 Week {weekNumber} Totals
               </th>
-              <td className={payCell}>{formatUsd(sumPay(rows))}</td>
+              <td className={payCell}>
+                {formatUsd(calculatePaid(rows, datedBonuses))}
+              </td>
             </tr>
-            {bonuses.map((bonus) => (
+            {weekBonuses.map((bonus) => (
               <tr key={bonus.id}>
                 <th
                   scope="row"
