@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Button } from "@heroui/react";
+import { Button } from "@/components/ui/button";
+import { LinkButton } from "@/components/ui/link-button";
 import PaySheetTable from "@/components/pay-sheet-table";
 import {
   addDays,
@@ -65,21 +65,17 @@ export default async function PaySheetPage({
             {formatShortDate(weekStart)} to {formatShortDate(weekEnd)}
           </p>
         </div>
-        <Button as={Link} href="/protected/dashboard" variant="flat">
+        <LinkButton href="/protected/dashboard" variant="flat">
           Back to dashboard
-        </Button>
+        </LinkButton>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button
-          as={Link}
-          href={weekHref(addDays(weekStart, -7))}
-          variant="flat"
-        >
+        <LinkButton href={weekHref(addDays(weekStart, -7))} variant="flat">
           Previous week
-        </Button>
-        <Button as={Link} href={weekHref(addDays(weekStart, 7))} variant="flat">
+        </LinkButton>
+        <LinkButton href={weekHref(addDays(weekStart, 7))} variant="flat">
           Next week
-        </Button>
+        </LinkButton>
         <form className="flex items-center gap-2">
           <label htmlFor="pay-sheet-week" className="text-sm">
             Go to date
