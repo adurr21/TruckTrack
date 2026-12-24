@@ -4,16 +4,20 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Input } from "@heroui/react";
+import { Upload } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import {
-  readPaySheetPdf,
+  readPaySheetPdfs,
   releasePages,
-  PaySheetPdfError,
   type PaySheetPage,
+  type PdfFailure,
 } from "@/utils/read-pay-sheet-pdf";
 import {
   buildTripDrafts,
   EMPTY_TRAILER,
+  entryKey,
+  findRepeats,
+  sortTrips,
   tripToSettlements,
   type TrailerDraft,
   type TripDraft,
@@ -43,34 +47,32 @@ const TRAILER_FIELDS: Array<[keyof TrailerDraft, string]> = [
   ["pay", "Gross Pay (optional)"],
 ];
 
-const entryKey = (row: { paysheet_num: string; trailer_num: string }) =>
-  `${row.paysheet_num.trim()}|${row.trailer_num.trim().toUpperCase()}`;
-
 export default function ImportPaySheet() {
   const router = useRouter();
   const [step, setStep] = useState<Step>("choose");
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [failures, setFailures] = useState<PdfFailure[]>([]);
   const [pages, setPages] = useState<PaySheetPage[]>([]);
   const [trips, setTrips] = useState<TripDraft[]>([]);
   const [showErrors, setShowErrors] = useState(false);
   const [duplicates, setDuplicates] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const pagesRef = useRef<PaySheetPage[]>([]);
-  const mounted = useRef(true);
+  const reading = useRef<AbortController | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    mounted.current = true;
     return () => {
-      mounted.current = false;
+      reading.current?.abort();
       releasePages(pagesRef.current);
     };
   }, []);
 
   const entries = trips.flatMap(tripToSettlements);
-  const unreadPages = pages.flatMap((page, index) =>
-    page.scan ? [] : [index + 1],
-  );
+  const repeats = findRepeats(entries);
+  const unreadPages = pages.filter((page) => !page.scan);
+  const fileNames = new Set(pages.map((page) => page.fileName));
 
   const getUserId = async () => {
     const { data, error: authError } = await createClient().auth.getUser();
@@ -81,22 +83,35 @@ export default function ImportPaySheet() {
     return data.user.id;
   };
 
-  const handleFile = async (file: File) => {
+  const handleFiles = async (chosen: File[]) => {
+    // Pages of one trip can be in separate files, so keep neighbors together.
+    const files = chosen.sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true }),
+    );
+    const controller = new AbortController();
+    reading.current = controller;
     setError(null);
-    setProgress("Opening the PDF. The first import takes longer…");
+    setFailures([]);
+    setProgress(
+      `Opening the ${files.length === 1 ? "PDF" : "PDFs"}. The first import takes longer…`,
+    );
     try {
       const userId = await getUserId();
       if (!userId) return;
-      const read = await readPaySheetPdf(file, (page, total) =>
-        setProgress(`Reading page ${page} of ${total}…`),
+      const read = await readPaySheetPdfs(
+        files,
+        controller.signal,
+        (file, page, total) =>
+          setProgress(
+            files.length === 1
+              ? `Reading page ${page} of ${total}…`
+              : `Reading PDF ${file} of ${files.length}, page ${page} of ${total}…`,
+          ),
       );
-      if (!mounted.current || !read.some((page) => page.scan)) {
-        releasePages(read);
-        setError(
-          "No pay sheet was found in that PDF. Check that the scan is upright and in focus.",
-        );
-        return;
-      }
+      if (controller.signal.aborted) return releasePages(read.pages);
+      pagesRef.current = read.pages;
+      setFailures(read.failures);
+      if (!read.pages.length) return;
       // If the truck number can't be read, start from the last one used.
       const { data: latest } = await createClient()
         .from("settlements")
@@ -105,30 +120,28 @@ export default function ImportPaySheet() {
         .order("date", { ascending: false })
         .order("created_at", { ascending: false })
         .limit(1);
-      pagesRef.current = read;
-      setPages(read);
       const drafts = buildTripDrafts(
-        read.map((page) => page.scan),
+        read.pages.map((page) => page.scan),
         latest?.[0]?.truck_num ?? "",
       );
+      setPages(read.pages);
       setTrips(
-        drafts.map((trip) =>
+        sortTrips(drafts).map((trip) =>
           applyHandwriting(
             trip,
             combineHandwriting(
-              trip.pageIndexes.map((index) => read[index].handwriting),
+              trip.pageIndexes.map((index) => read.pages[index].handwriting),
             ),
           ),
         ),
       );
       setShowErrors(false);
       setStep("review");
-    } catch (caught) {
-      setError(
-        caught instanceof PaySheetPdfError
-          ? caught.message
-          : "The pay sheet could not be read. Check your connection and try again.",
-      );
+    } catch {
+      if (!controller.signal.aborted)
+        setError(
+          "The import stopped. Check your connection and choose the files again.",
+        );
     } finally {
       setProgress(null);
     }
@@ -139,6 +152,7 @@ export default function ImportPaySheet() {
     pagesRef.current = [];
     setPages([]);
     setTrips([]);
+    setFailures([]);
     setError(null);
     setStep("choose");
   };
@@ -238,7 +252,7 @@ export default function ImportPaySheet() {
         <h1 className="text-2xl font-semibold">Import Pay Sheet</h1>
         <p className="text-sm text-foreground/70">
           {step === "choose" &&
-            "Choose a scanned pay sheet. It is read on this device and is not uploaded."}
+            "Choose one or more scanned pay sheets. They are read on this device and are not uploaded."}
           {step === "review" &&
             "Step 1 of 2: check every value against the scan. Handwriting is easy to misread."}
           {step === "confirm" &&
@@ -248,33 +262,64 @@ export default function ImportPaySheet() {
 
       {step === "choose" && (
         <div className="flex flex-col items-start gap-3 rounded-xl border border-default-200 p-6">
-          <label htmlFor="pay-sheet-file" className="font-medium">
-            Pay sheet PDF
-          </label>
+          <span className="font-medium">Pay sheet PDFs</span>
           <input
+            ref={fileInput}
             id="pay-sheet-file"
             type="file"
             accept="application/pdf,.pdf"
-            className="max-w-full"
+            aria-label="Pay sheet PDFs"
+            multiple
+            className="hidden"
             disabled={progress !== null}
             onChange={(event) => {
-              const file = event.target.files?.[0];
+              const files = Array.from(event.target.files ?? []);
               event.target.value = "";
-              if (file) void handleFile(file);
+              if (files.length) void handleFiles(files);
             }}
           />
+          <Button
+            color="primary"
+            isLoading={progress !== null}
+            startContent={
+              progress === null && <Upload aria-hidden="true" size={18} />
+            }
+            onPress={() => fileInput.current?.click()}
+          >
+            {progress === null ? "Choose PDFs" : "Reading"}
+          </Button>
           <p role="status" className="text-sm">
             {progress}
           </p>
         </div>
       )}
 
+      {step !== "confirm" && failures.length > 0 && (
+        <div role="alert" className="text-sm text-danger">
+          <p>
+            {failures.length === 1
+              ? "1 PDF was not imported:"
+              : `${failures.length} PDFs were not imported:`}
+          </p>
+          <ul className="list-disc pl-5">
+            {failures.map(({ fileName, message }, index) => (
+              <li key={index} className="break-words">
+                {fileName}: {message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {step === "review" && (
         <>
           {unreadPages.length > 0 && (
-            <p className="text-sm text-warning">
-              Not recognized as a pay sheet, so left out: page{" "}
-              {unreadPages.join(", ")}.
+            <p className="break-words text-sm text-warning">
+              Not recognized as a pay sheet, so left out:{" "}
+              {unreadPages
+                .map((page) => `page ${page.pageNumber} of ${page.fileName}`)
+                .join(", ")}
+              .
             </p>
           )}
           {trips.map((trip, tripIndex) => {
@@ -288,6 +333,15 @@ export default function ImportPaySheet() {
                 key={trip.pageIndexes[0]}
                 className="flex flex-col gap-4 rounded-xl border border-default-200 p-4"
               >
+                {fileNames.size > 1 && (
+                  <h2 className="break-words font-medium">
+                    {Array.from(
+                      new Set(
+                        trip.pageIndexes.map((index) => pages[index].fileName),
+                      ),
+                    ).join(", ")}
+                  </h2>
+                )}
                 <div className="overflow-x-auto rounded-lg border border-default-200">
                   {/* eslint-disable-next-line @next/next/no-img-element -- local object URL */}
                   <img
@@ -396,6 +450,12 @@ export default function ImportPaySheet() {
               Saving will add a second copy.
             </p>
           )}
+          {repeats.includes(true) && (
+            <p role="alert" className="text-sm text-warning">
+              Some entries are in this import twice. Go back and remove the
+              extra ones unless you want both.
+            </p>
+          )}
           <ul aria-label="Entries to save" className="flex flex-col gap-3">
             {entries.map((entry, index) => (
               <li
@@ -414,6 +474,11 @@ export default function ImportPaySheet() {
                 </dl>
                 {duplicates.has(entryKey(entry)) && (
                   <p className="mt-2 text-sm text-warning">Already saved</p>
+                )}
+                {repeats[index] && (
+                  <p className="mt-2 text-sm text-warning">
+                    Repeated in this import
+                  </p>
                 )}
               </li>
             ))}
@@ -434,7 +499,7 @@ export default function ImportPaySheet() {
         {step === "review" && (
           <>
             <Button variant="flat" onPress={startOver}>
-              Choose another PDF
+              Choose other PDFs
             </Button>
             <Button
               color="primary"
