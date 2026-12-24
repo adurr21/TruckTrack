@@ -18,7 +18,7 @@ import {
   type TrailerDraft,
   type TripDraft,
 } from "@/lib/pay-sheet-scan";
-import { applyHandwriting, type Handwriting } from "@/lib/handwriting";
+import { applyHandwriting, combineHandwriting } from "@/lib/handwriting";
 import {
   SETTLEMENT_FIELDS,
   toSettlementPayload,
@@ -46,22 +46,7 @@ const TRAILER_FIELDS: Array<[keyof TrailerDraft, string]> = [
 const entryKey = (row: { paysheet_num: string; trailer_num: string }) =>
   `${row.paysheet_num.trim()}|${row.trailer_num.trim().toUpperCase()}`;
 
-async function readHandwriting(page: PaySheetPage): Promise<Handwriting> {
-  const image = await (await fetch(page.handwritingUrl)).blob();
-  const response = await fetch("/api/handwriting", {
-    method: "POST",
-    headers: { "Content-Type": "image/jpeg" },
-    body: image,
-  });
-  if (!response.ok) throw new Error("Handwriting could not be read.");
-  return response.json();
-}
-
-export default function ImportPaySheet({
-  readsHandwriting,
-}: {
-  readsHandwriting: boolean;
-}) {
+export default function ImportPaySheet() {
   const router = useRouter();
   const [step, setStep] = useState<Step>("choose");
   const [progress, setProgress] = useState<string | null>(null);
@@ -70,7 +55,6 @@ export default function ImportPaySheet({
   const [trips, setTrips] = useState<TripDraft[]>([]);
   const [showErrors, setShowErrors] = useState(false);
   const [duplicates, setDuplicates] = useState<Set<string>>(new Set());
-  const [handwritingFailed, setHandwritingFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const pagesRef = useRef<PaySheetPage[]>([]);
   const mounted = useRef(true);
@@ -99,7 +83,7 @@ export default function ImportPaySheet({
 
   const handleFile = async (file: File) => {
     setError(null);
-    setProgress("Opening the PDF…");
+    setProgress("Opening the PDF. The first import takes longer…");
     try {
       const userId = await getUserId();
       if (!userId) return;
@@ -113,7 +97,7 @@ export default function ImportPaySheet({
         );
         return;
       }
-      // The truck number is handwritten, so start from the last one used.
+      // If the truck number can't be read, start from the last one used.
       const { data: latest } = await createClient()
         .from("settlements")
         .select("truck_num")
@@ -127,26 +111,16 @@ export default function ImportPaySheet({
         read.map((page) => page.scan),
         latest?.[0]?.truck_num ?? "",
       );
-      let failed = false;
-      if (readsHandwriting) {
-        setProgress("Reading the handwriting. This can take a few minutes…");
-        // One at a time, because a self-hosted model runs one request at once.
-        for (let index = 0; index < drafts.length; index++) {
-          try {
-            const page = read[drafts[index].pageIndexes[0]];
-            drafts[index] = applyHandwriting(
-              drafts[index],
-              await readHandwriting(page),
-            );
-          } catch {
-            failed = true;
-            break;
-          }
-        }
-        if (!mounted.current) return;
-      }
-      setHandwritingFailed(failed);
-      setTrips(drafts);
+      setTrips(
+        drafts.map((trip) =>
+          applyHandwriting(
+            trip,
+            combineHandwriting(
+              trip.pageIndexes.map((index) => read[index].handwriting),
+            ),
+          ),
+        ),
+      );
       setShowErrors(false);
       setStep("review");
     } catch (caught) {
@@ -264,13 +238,9 @@ export default function ImportPaySheet({
         <h1 className="text-2xl font-semibold">Import Pay Sheet</h1>
         <p className="text-sm text-foreground/70">
           {step === "choose" &&
-            (readsHandwriting
-              ? "Choose a scanned pay sheet. The print is read on this device, and the handwriting by your own server."
-              : "Choose a scanned pay sheet. It is read on this device and is not uploaded.")}
+            "Choose a scanned pay sheet. It is read on this device and is not uploaded."}
           {step === "review" &&
-            (readsHandwriting && !handwritingFailed
-              ? "Step 1 of 2: check every value against the scan. Handwriting is easy to misread."
-              : "Step 1 of 2: check what was read, and type in the handwritten values.")}
+            "Step 1 of 2: check every value against the scan. Handwriting is easy to misread."}
           {step === "confirm" &&
             "Step 2 of 2: confirm these entries. You can still edit them after saving."}
         </p>
@@ -301,11 +271,6 @@ export default function ImportPaySheet({
 
       {step === "review" && (
         <>
-          {handwritingFailed && (
-            <p role="alert" className="text-sm text-warning">
-              Some handwriting could not be read. Type it in from the scan.
-            </p>
-          )}
           {unreadPages.length > 0 && (
             <p className="text-sm text-warning">
               Not recognized as a pay sheet, so left out: page{" "}

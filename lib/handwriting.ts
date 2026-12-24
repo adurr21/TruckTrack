@@ -3,72 +3,155 @@ import {
   type TrailerDraft,
   type TripDraft,
 } from "@/lib/pay-sheet-scan";
+import type { TextLine } from "@/lib/text-recognition";
 
-/** What a vision model read from the handwritten part of a pay sheet. */
+/** The handwritten values on one page. Blank means not written or not read. */
 export type Handwriting = {
   truck_num: string;
   dollie_num: string;
   rows: Array<{ pro_no: string; trailer_num: string }>;
 };
 
-export const HANDWRITING_SCHEMA = {
-  type: "object",
-  properties: {
-    truck_number: { type: "string" },
-    dolly_number: { type: "string" },
-    rows: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          pro_number: { type: "string" },
-          percent: { type: "string" },
-          amount: { type: "string" },
-        },
-        required: ["pro_number", "percent", "amount"],
-      },
-    },
-  },
-  required: ["truck_number", "dolly_number", "rows"],
-};
+const middleX = (line: TextLine) => (line.x0 + line.x1) / 2;
+const middleY = (line: TextLine) => (line.y0 + line.y1) / 2;
+const height = (line: TextLine) => line.y1 - line.y0;
+const alphanumeric = (text: string) =>
+  text.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-export const HANDWRITING_PROMPT = `This is the lower part of a trucking pay sheet with handwritten values. Copy exactly what is written, character by character. Use an empty string for anything blank or unreadable. Do not guess.
-- truck_number: the value after "TRUCK NO:", usually two letters and four digits.
-- dolly_number: a value starting with DO written across the UP and DEL columns, if there is one.
-- rows: one item for each table row that has handwriting, from top to bottom. pro_number is the PRO NO column, which may say Empty. percent is the % column, usually two letters. amount is the AMOUNT column, usually four or five digits.`;
+// Letters and digits that look alike, for places where only one can appear.
+const toDigits = (text: string) =>
+  text
+    .replace(/[OQD]/g, "0")
+    .replace(/[IL]/g, "1")
+    .replace(/Z/g, "2")
+    .replace(/S/g, "5")
+    .replace(/B/g, "8");
+const toLetters = (text: string) =>
+  text
+    .replace(/0/g, "O")
+    .replace(/1/g, "I")
+    .replace(/5/g, "S")
+    .replace(/8/g, "B");
 
-const clean = (value: unknown) =>
-  typeof value === "string" || typeof value === "number"
-    ? String(value)
-        .toUpperCase()
-        .replace(/[^A-Z0-9-]/g, "")
-        .slice(0, 30)
-    : "";
-
-export function parseHandwriting(content: string): Handwriting | null {
-  let data: unknown;
-  try {
-    data = JSON.parse(content);
-  } catch {
-    return null;
+/** Joins lines that sit side by side, so a label and its value share a row. */
+export function linesToText(lines: TextLine[]) {
+  const rows: TextLine[][] = [];
+  for (const line of [...lines].sort((a, b) => a.x0 - b.x0)) {
+    const row = rows.find((candidate) => {
+      const last = candidate[candidate.length - 1];
+      return (
+        Math.abs(middleY(last) - middleY(line)) <
+        Math.min(height(last), height(line)) / 2
+      );
+    });
+    if (row) row.push(line);
+    else rows.push([line]);
   }
-  if (typeof data !== "object" || data === null) return null;
-  const { truck_number, dolly_number, rows } = data as Record<string, unknown>;
-  return {
-    truck_num: clean(truck_number),
-    dollie_num: clean(dolly_number),
-    rows: (Array.isArray(rows) ? rows : [])
-      .slice(0, 20)
-      .map((row: Record<string, unknown> | null) => {
-        const pro = clean(row?.pro_number);
-        return {
-          pro_no: pro === "EMPTY" ? "Empty" : pro,
-          // The % and AMOUNT columns together are the trailer number.
-          trailer_num: clean(row?.percent) + clean(row?.amount),
-        };
-      })
-      .filter((row) => row.pro_no || row.trailer_num),
+  return rows
+    .sort((a, b) => a[0].y0 - b[0].y0)
+    .map((row) => row.map((line) => line.text).join(" "))
+    .join("\n");
+}
+
+function readTruck(lines: TextLine[]) {
+  const label = lines.find((line) => /TRUCK\s*NO/i.test(line.text));
+  if (!label) return "";
+  const joined = alphanumeric(label.text.replace(/.*TRUCK\s*NO/i, ""));
+  const value = lines
+    .filter(
+      (line) =>
+        line.x0 > label.x1 &&
+        Math.abs(middleY(line) - middleY(label)) < height(label),
+    )
+    .sort((a, b) => a.x0 - b.x0)
+    .map((line) => alphanumeric(line.text))
+    .join("");
+  const truck = joined || value;
+  return /\d{2}/.test(truck) ? truck : "";
+}
+
+type Column = "weight" | "dolly" | "pro" | "percent" | "amount";
+
+export function readHandwriting(lines: TextLine[]): Handwriting {
+  const result: Handwriting = {
+    truck_num: readTruck(lines),
+    dollie_num: "",
+    rows: [],
   };
+  const pro = lines.find((line) => /^\W*PRO\s*NO\W*$/i.test(line.text));
+  if (!pro) return result;
+  const header = (pattern: RegExp) =>
+    lines.find(
+      (line) =>
+        pattern.test(line.text.trim()) &&
+        Math.abs(middleY(line) - middleY(pro)) < height(pro) * 1.5,
+    );
+  const weight = header(/^WEIGHT$/i);
+  const up = header(/^UP$/i);
+  const del = header(/^DEL$/i);
+  const percent = header(/^%$/);
+  const amount = header(/^AMOUNT$/i);
+  if (!weight || !up || !del || !amount) return result;
+
+  // Scans are often slightly tilted, so measure rows along the header line.
+  const slope =
+    (middleY(amount) - middleY(weight)) / (middleX(amount) - middleX(weight));
+  const level = (line: TextLine) =>
+    middleY(line) - slope * (middleX(line) - middleX(pro));
+
+  const between = (a: number, b: number) => (a + b) / 2;
+  // The % sign is small and easily missed. Its column is next to AMOUNT.
+  const percentX = percent
+    ? middleX(percent)
+    : middleX(amount) - (middleX(amount) - middleX(pro)) * 0.38;
+  const starts: Array<[Column, number]> = [
+    ["weight", weight.x0 - (weight.x1 - weight.x0) / 2],
+    ["dolly", between(weight.x1, up.x0)],
+    ["pro", between(del.x1, pro.x0)],
+    ["percent", between(pro.x1, percentX)],
+    ["amount", between(percentX, amount.x0)],
+  ];
+  const foot = lines
+    .filter(
+      (line) =>
+        line.y0 > pro.y1 && /^\W*(DESTINATION|PAY\s*SHEET)/i.test(line.text),
+    )
+    .reduce((top, line) => Math.min(top, line.y0), Infinity);
+
+  const rows: Array<{ y: number; cells: Partial<Record<Column, string>> }> = [];
+  for (const line of lines
+    .filter((line) => level(line) > pro.y1 && line.y1 <= foot)
+    .sort((a, b) => level(a) - level(b))) {
+    const column = starts.filter(([, start]) => middleX(line) >= start).pop();
+    const text = alphanumeric(line.text);
+    if (!column || !text) continue;
+    if (column[0] === "dolly") {
+      // The dolly number runs across the UP and DEL columns, between two rows.
+      result.dollie_num += text;
+      continue;
+    }
+    const row = rows.find(
+      (candidate) =>
+        !candidate.cells[column[0]] &&
+        Math.abs(candidate.y - level(line)) < height(line) * 0.6,
+    );
+    if (row) row.cells[column[0]] = text;
+    else rows.push({ y: level(line), cells: { [column[0]]: text } });
+  }
+
+  result.dollie_num = result.dollie_num.replace(
+    /^[D0O][O0Q](?=.{3})(.*)$/,
+    (_, digits: string) => `DO${toDigits(digits)}`,
+  );
+  result.rows = rows
+    .map(({ cells }) => ({
+      pro_no: cells.pro === "EMPTY" ? "Empty" : (cells.pro ?? ""),
+      // The % and AMOUNT columns together are the trailer number.
+      trailer_num:
+        toLetters(cells.percent ?? "") + toDigits(cells.amount ?? ""),
+    }))
+    .filter((row) => row.pro_no || row.trailer_num);
+  return result;
 }
 
 /**
@@ -103,5 +186,15 @@ export function applyHandwriting(
     ...trip,
     truck_num: handwriting.truck_num || trip.truck_num,
     trailers,
+  };
+}
+
+/** The driver fills in the table on one page of a trip, usually the first. */
+export function combineHandwriting(pages: Handwriting[]): Handwriting {
+  const table = pages.find((page) => page.rows.length) ?? pages[0];
+  return {
+    ...table,
+    truck_num:
+      table.truck_num || pages.find((page) => page.truck_num)?.truck_num || "",
   };
 }
