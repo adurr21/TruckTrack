@@ -1,6 +1,6 @@
 import RuntimeAuthNav from "@/components/runtime-auth-nav";
 import { ThemeSwitcher } from "@/components/theme-switcher";
-import { HeroUIProvider } from "@heroui/react";
+import { HeroUIProvider } from "@/components/ui/heroui-provider";
 import Script from "next/script";
 import { ThemeProvider } from "next-themes";
 import Link from "next/link";

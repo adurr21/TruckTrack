@@ -8,7 +8,7 @@ import {
   Button,
   Input,
 } from "@heroui/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createClient } from "@/utils/supabase/client";
 import type { SettlementInsert } from "@/types/database";
 
@@ -46,19 +46,13 @@ export default function AddSettlementModal({
   userId,
   onCreated,
 }: Props) {
-  const [supabase, setSupabase] = useState<ReturnType<
-    typeof createClient
-  > | null>(null);
   const [form, setForm] = useState(initialForm);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setSupabase(createClient());
-  }, []);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!userId || !supabase) return setError("You must be signed in.");
+    if (!userId) return setError("You must be signed in.");
     if (
       !form.date ||
       fields.some(
@@ -84,7 +78,7 @@ export default function AddSettlementModal({
       paysheet_num: form.paysheet_num.trim(),
       pay: Number(form.pay),
     };
-    const { error: insertError } = await supabase
+    const { error: insertError } = await createClient()
       .from("settlements")
       .insert(payload);
     setLoading(false);
