@@ -17,7 +17,11 @@ import {
 } from "@/lib/pay-sheet";
 import type { Settlement } from "@/types/database";
 
-const row = (sheet_id: string, date: string, pay: number): Settlement => ({
+const row = (
+  sheet_id: string,
+  date: string,
+  pay: number | null,
+): Settlement => ({
   sheet_id,
   user_id: "u",
   date,
@@ -90,6 +94,17 @@ describe("pay sheet totals", () => {
     expect(html).not.toContain("$0.00");
     expect(html).toContain("Week 49 Totals");
     expect(html).toContain("$847.00");
+  });
+
+  it("leaves missing pay blank and out of the totals", () => {
+    const html = renderToStaticMarkup(
+      createElement(PaySheetTable, {
+        weekStart: "2026-11-30",
+        rows: [row("a", "2026-12-01", 100), row("b", "2026-12-01", null)],
+      }),
+    );
+    expect(html).not.toContain("$0.00");
+    expect(html.match(/\$100\.00/g)).toHaveLength(3);
   });
 });
 
