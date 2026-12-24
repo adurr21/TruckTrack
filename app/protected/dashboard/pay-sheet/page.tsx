@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { LinkButton } from "@/components/ui/link-button";
@@ -117,39 +118,40 @@ export default async function PaySheetPage({
           </Button>
         </form>
       </div>
-      {failed ? (
-        <p role="alert" className="text-sm text-danger">
-          Could not load settlements.
-        </p>
-      ) : hasPay || payment ? (
-        <PaySheetTable
-          key={weekStart}
-          weekStart={weekStart}
-          rows={rows ?? []}
-          bonuses={paymentFailed ? [] : bonuses}
-          payment={payment}
-          calculated={paymentFailed ? undefined : calculated}
-        />
-      ) : (
-        <p className="py-10 text-center text-default-500">
-          No job entries for this week.
-        </p>
-      )}
-      {!failed &&
-        (paymentFailed ? (
+      {/* One key for both, so changing week resets them together. */}
+      <Fragment key={weekStart}>
+        {failed ? (
           <p role="alert" className="text-sm text-danger">
-            Could not load bonuses and the paid amount.
+            Could not load settlements.
           </p>
-        ) : (
-          <PaySheetPayment
-            key={weekStart}
+        ) : hasPay || payment ? (
+          <PaySheetTable
             weekStart={weekStart}
-            calculated={calculated}
-            hasPay={hasPay}
-            bonuses={bonuses}
+            rows={rows ?? []}
+            bonuses={paymentFailed ? [] : bonuses}
             payment={payment}
+            calculated={paymentFailed ? undefined : calculated}
           />
-        ))}
+        ) : (
+          <p className="py-10 text-center text-default-500">
+            No job entries for this week.
+          </p>
+        )}
+        {!failed &&
+          (paymentFailed ? (
+            <p role="alert" className="text-sm text-danger">
+              Could not load bonuses and the paid amount.
+            </p>
+          ) : (
+            <PaySheetPayment
+              weekStart={weekStart}
+              calculated={calculated}
+              hasPay={hasPay}
+              bonuses={bonuses}
+              payment={payment}
+            />
+          ))}
+      </Fragment>
     </section>
   );
 }
