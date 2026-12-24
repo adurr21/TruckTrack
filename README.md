@@ -17,6 +17,8 @@ Start development with `npm run dev`. The app expects `public.users` and `public
 
 Apply migrations with the Supabase CLI or dashboard. Both public tables must remain protected by RLS. Authenticated users may access only rows whose `user_id` (or profile `id`) equals `auth.uid()`. The profile trigger creates `public.users` rows from `auth.users` metadata, so signup must not insert a nullable or client-selected profile id.
 
+The **Undo** button lists each user's last 20 changes from the past 30 days. Database triggers record them in `public.change_log`, so a new table with user data needs a `log_change` trigger and a key column in `undo_action` to be undoable.
+
 Because new Supabase projects may not expose tables to the Data API automatically, the migration includes explicit grants for `authenticated` and `service_role`. Configure the production site URL and exact `/auth/callback` redirect URL in Supabase Auth. Add only the preview URL patterns your deployment needs; never use an arbitrary request origin.
 
 ## Importing pay sheets

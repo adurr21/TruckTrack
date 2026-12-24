@@ -22,6 +22,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import type { Settlement } from "@/types/database";
 import ExportCSVButton from "@/components/export-csv";
+import RecentChanges from "@/components/recent-changes";
 
 const PAGE_SIZE = 12;
 type SortKey =
@@ -143,6 +144,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
     const loadSettlements = async () => {
@@ -161,11 +163,14 @@ export default function Dashboard() {
         .order("date", { ascending: false })
         .order("sheet_id", { ascending: true });
       if (queryError) setError("Could not load settlements.");
-      else setData(rows ?? []);
+      else {
+        setError(null);
+        setData(rows ?? []);
+      }
       setLoading(false);
     };
     void loadSettlements();
-  }, []);
+  }, [reloads]);
 
   const filteredData = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
@@ -332,6 +337,7 @@ export default function Dashboard() {
           Weekly Pay Sheet
         </Button>
         <ExportCSVButton data={data} filename="settlements.csv" />
+        <RecentChanges onChanged={() => setReloads((count) => count + 1)} />
       </div>
       <div className="flex w-full flex-col gap-3">
         <Input
@@ -648,7 +654,7 @@ export default function Dashboard() {
         <ModalContent>
           <ModalHeader>Confirm deletion</ModalHeader>
           <ModalBody>
-            <p>This settlement will be permanently deleted.</p>
+            <p>This settlement will be deleted.</p>
           </ModalBody>
           <ModalFooter>
             <Button
